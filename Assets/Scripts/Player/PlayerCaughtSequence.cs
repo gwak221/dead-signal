@@ -156,6 +156,36 @@ public class PlayerCaughtSequence : MonoBehaviour
         s.StartCoroutine(s.Run());
     }
 
+    [Header("Cabinet Pull-out (캐비닛에서 끌려 나옴)")]
+    [Tooltip("몬스터가 캐비닛을 열고 잡을 때, 캐비닛 안에서 퇴장 위치까지 부드럽게 끌려 나오는 시간(초). 몬스터도 같이 포획 자리로 물러난다.")]
+    public float pullOutDuration = 0.3f;
+    bool pullFromHide;
+    Vector3 pullFromPos;
+    Quaternion pullFromRot;
+    Vector3 pullFront;
+
+    /// <summary>
+    /// 몬스터가 캐비닛 문을 열고 숨은 플레이어를 포획: 순간이동 대신 캐비닛 안 위치에서 퇴장 위치까지 짧게 끌려 나온 뒤 기존 포획 연출로 이어진다.
+    /// 숨어 있지 않거나 이미 진행 중이면 일반 TriggerCaught 와 같다.
+    /// </summary>
+    public static void TriggerCaughtFromHide(Transform attacker)
+    {
+        var s = Ensure();
+        if (s == null || s.running) return;
+        var hide = PlayerHide.Instance;
+        if (hide == null || !hide.IsHiding) { TriggerCaught(attacker); return; }
+        Vector3 fromPos = s.transform.position;
+        Quaternion fromRot = s.transform.rotation;
+        Vector3 front = hide.CurrentSpot != null ? hide.CurrentSpot.FrontDirection : -s.transform.forward;
+        hide.Exit();                       // 안전한 퇴장 위치로 이동 (아래 Run 이 같은 프레임에 되돌려 놓고 부드럽게 이동시킨다)
+        s.pullFromHide = true;
+        s.pullFromPos = fromPos;
+        s.pullFromRot = fromRot;
+        s.pullFront = front;
+        TriggerCaught(attacker);
+        if (!s.running) s.pullFromHide = false;
+    }
+
     /// <summary>Monster 2 (E-07 Hound) 잡힘/공격 시퀀스 실행 (F12 디버그 등).</summary>
     public static void TriggerCaughtHound()
     {
@@ -221,10 +251,21 @@ public class PlayerCaughtSequence : MonoBehaviour
 
         EnsureBlackCutout();
         fallRollSign = Random.value < 0.5f ? -1f : 1f;
+        // 캐비닛에서 꺼내는 포획: 퇴장 위치는 기록해 두고 플레이어를 캐비닛 안 위치로 되돌려 같은 프레임에 부드러운 이동을 시작한다
+        bool pulled = pullFromHide;
+        pullFromHide = false;
+        Vector3 pullFinalPos = transform.position;
+        Quaternion pullFinalRot = transform.rotation;
+        if (pulled)
+        {
+            if (cc != null) cc.enabled = false;
+            transform.SetPositionAndRotation(pullFromPos, pullFromRot);
+        }
         // 호출자(MonsterChase.AttackPlayer 등)가 같은 프레임에 agent.isStopped/ResetPath 를 마칠 수 있도록 1프레임 양보
         yield return null;
+        if (pulled) yield return PullOut(pullFinalPos, pullFinalRot);
         // 잡은 몬스터 쪽으로 시선을 부드럽게 돌리고 잠깐 바라본다 (등 돌린 상태에서도 몬스터가 보이도록)
-        PrepareCapture();
+        else PrepareCapture();
         yield return FaceMonster();
         fallStartPitch = controller != null ? controller.LookPitch : 0f;
         camActive = true;               // 덮침/충격 카메라 오프셋 적용 시작 (camAmount=0 이라 정상 위치)
@@ -440,7 +481,39 @@ public class PlayerCaughtSequence : MonoBehaviour
     /// </summary>
     void PrepareCapture()
     {
-        if (caughtBy == null) return;
+        if (!PrepareCapture(transform.position, out var pos, out var rot)) return;
+        caughtBy.position = pos;
+        caughtBy.rotation = rot;
+    }
+
+    /// <summary>캐비닛에서 끌려 나오는 동안 플레이어는 퇴장 위치로, 몬스터는 포획 자리로 함께 부드럽게 이동한다 (순간이동 없음).</summary>
+    IEnumerator PullOut(Vector3 finalPos, Quaternion finalRot)
+    {
+        Vector3 m0 = Vector3.zero, m1 = Vector3.zero; Quaternion r0 = Quaternion.identity, r1 = Quaternion.identity;
+        bool hasMonster = caughtBy != null && PrepareCapture(finalPos, out m1, out r1, pullFront);
+        if (hasMonster) { m0 = caughtBy.position; r0 = caughtBy.rotation; }
+
+        Vector3 p0 = transform.position;
+        Quaternion pr0 = transform.rotation;
+        float dur = Mathf.Max(0.01f, pullOutDuration), t = 0f;
+        while (t < dur)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / dur));
+            transform.SetPositionAndRotation(Vector3.Lerp(p0, finalPos, k), Quaternion.Slerp(pr0, finalRot, k));
+            if (hasMonster) caughtBy.SetPositionAndRotation(Vector3.Lerp(m0, m1, k), Quaternion.Slerp(r0, r1, k));
+            yield return null;
+        }
+        transform.SetPositionAndRotation(finalPos, finalRot);
+        if (hasMonster) caughtBy.SetPositionAndRotation(m1, r1);
+        if (cc != null) cc.enabled = true;
+    }
+
+    /// <summary>몬스터를 멈추고 NavMeshAgent 를 꺼 두며, 포획 자리(위치/회전)를 계산해 돌려준다 (적용은 호출자가).</summary>
+    bool PrepareCapture(Vector3 p, out Vector3 resultPos, out Quaternion resultRot, Vector3? awayHint = null)
+    {
+        resultPos = Vector3.zero; resultRot = Quaternion.identity;
+        if (caughtBy == null) return false;
         var agent = caughtBy.GetComponent<UnityEngine.AI.NavMeshAgent>();
         savedAgentEnabled = agent != null && agent.enabled;
         if (agent != null && agent.enabled && agent.isOnNavMesh)
@@ -450,8 +523,8 @@ public class PlayerCaughtSequence : MonoBehaviour
             agent.isStopped = true;
         }
 
-        Vector3 p = transform.position;
         Vector3 away = caughtBy.position - p; away.y = 0f;
+        if (awayHint.HasValue) { away = awayHint.Value; away.y = 0f; }   // 캐비닛에서 끌려 나올 때: 몬스터는 캐비닛 바깥쪽 정면에서 마주 선다
         if (away.sqrMagnitude < 0.0004f) away = -transform.forward; // 완전히 겹침: 플레이어 뒤쪽으로
         away.Normalize();
         Vector3 fwd = -away;                                          // 몬스터가 플레이어를 바라봄
@@ -488,8 +561,9 @@ public class PlayerCaughtSequence : MonoBehaviour
 
         // 연출 동안 NavMeshAgent를 꺼두어 비네비 바닥(침대 주변 등)에서 몬스터가 옆으로 튕겨나가지 않게 고정
         if (agent != null) agent.enabled = false;
-        caughtBy.position = result;
-        caughtBy.rotation = rot;
+        resultPos = result;
+        resultRot = rot;
+        return true;
     }
 
     void RestoreAgentAfterCutscene()

@@ -46,6 +46,7 @@ public class HideSpot : MonoBehaviour, IInteractable
         Unsubscribe();
         SetDoors(false);
         busy = false;
+        ClearWitnesses();
     }
 
     /// <summary>캐비넷이 바깥을 향한 수평 방향.
@@ -65,6 +66,76 @@ public class HideSpot : MonoBehaviour, IInteractable
 
     bool HasDoors => doors != null && doors.Length > 0;
 
+    // ───────────────────────── 몬스터 목격 → 캐비넷 추격 ─────────────────────────
+
+    readonly List<MonsterChase> seenBy1 = new List<MonsterChase>();
+    readonly List<MonsterHoundAI> seenBy2 = new List<MonsterHoundAI>();
+
+    /// <summary>몬스터가 이 캐비넷 앞(밖)에서 서야 하는 자리.</summary>
+    /// <summary>
+    /// 플레이어가 끌려 나와 서게 될 퇴장 위치(문짝 범위 밖)보다 2.6m 더 바깥. 몬스터가 플레이어보다 캐비넷 쪽에 서서
+    /// 플레이어가 몬스터를 뚫고 지나가며 나오는 일이 없게 한다. NavMesh 위로 보정.
+    /// </summary>
+    public Vector3 MonsterFrontPoint
+    {
+        get
+        {
+            Vector3 front = FrontDirection;
+            Vector3 basePos = exitPoint != null ? exitPoint.position : (hidePoint != null ? hidePoint.position : transform.position) + front;
+            if (exitPoint != null && hidePoint != null)
+            {
+                var cc = PlayerHide.Instance != null ? PlayerHide.Instance.GetComponent<CharacterController>() : null;
+                basePos = ResolveExitPosition(cc);
+            }
+            Vector3 p = basePos + front * 2.6f;
+            if (UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 2f, UnityEngine.AI.NavMesh.AllAreas)) p = hit.position;
+            return p;
+        }
+    }
+
+    /// <summary>E 를 누른 순간부터 은신이 끝날 때까지 호출: 지금 실제 시야(Raycast)로 플레이어를 보는 몬스터를 기록한다.</summary>
+    void CollectWitnesses()
+    {
+        foreach (var m in FindObjectsByType<MonsterChase>(FindObjectsSortMode.None))
+            if (m.SeesPlayerForHide() && !seenBy1.Contains(m)) seenBy1.Add(m);
+        foreach (var h in FindObjectsByType<MonsterHoundAI>(FindObjectsSortMode.None))
+            if (h.SeesPlayerForHide() && !seenBy2.Contains(h)) seenBy2.Add(h);
+    }
+
+    void ClearWitnesses() { seenBy1.Clear(); seenBy2.Clear(); }
+
+    void NotifyWitnesses()
+    {
+        foreach (var m in seenBy1) if (m != null) m.BeginHideHunt(this);
+        foreach (var h in seenBy2) if (h != null) h.BeginHideHunt(this);
+        ClearWitnesses();
+    }
+
+    /// <summary>몬스터가 캐비넷 문을 강제로 연다. 문이 열리는 데 걸리는 시간(초)을 돌려준다.</summary>
+    public float ForceOpenDoors()
+    {
+        if (!HasDoors) return 0.2f;
+        SetDoors(true);
+        return DoorSeconds();
+    }
+
+    /// <summary>몬스터가 캐비넷 앞 자리까지 벽/닫힌 문 없이 시야가 트여 있는지 (벽 너머 포획 방지).</summary>
+    public bool IsFrontClearFor(Transform monster, Transform player)
+    {
+        Vector3 from = monster.position + Vector3.up * 1.0f;
+        Vector3 to = MonsterFrontPoint + Vector3.up * 1.0f;
+        Vector3 d = to - from;
+        float dist = d.magnitude;
+        if (dist < 0.05f) return true;
+        foreach (var h in Physics.RaycastAll(from, d / dist, dist, ~0, QueryTriggerInteraction.Ignore))
+        {
+            Transform t = h.collider.transform;
+            if (t.IsChildOf(monster) || t.IsChildOf(transform) || (player != null && t.IsChildOf(player))) continue;
+            return false;
+        }
+        return true;
+    }
+
     /// <summary>하단 Interaction Prompt 문구. ChaseCabinetHighlight 가 이 문구를 보고 월드 안내 [E] HIDE 와 겹치지 않게 숨는다.</summary>
     public const string PromptHide = "[E] HIDE";
 
@@ -75,9 +146,11 @@ public class HideSpot : MonoBehaviour, IInteractable
         if (player == null || busy) return;
         if (PlayerCaughtSequence.IsRunning) return;   // 포획 연출 중에는 숨을 수 없다
 
+        ClearWitnesses();
+        CollectWitnesses();
         if (!HasDoors)
         {
-            PlayerHide.GetOrAdd(player.gameObject).Enter(this);
+            if (PlayerHide.GetOrAdd(player.gameObject).Enter(this)) NotifyWitnesses();
             return;
         }
         StartCoroutine(EnterRoutine(player));
@@ -87,7 +160,12 @@ public class HideSpot : MonoBehaviour, IInteractable
     {
         busy = true;
         SetDoors(true);
-        yield return new WaitForSeconds(DoorSeconds());
+        for (float t = 0f, wait = DoorSeconds(); t < wait; t += 0.1f)
+        {
+            CollectWitnesses();   // 문이 열리는 동안에도 계속 목격 여부 확인
+            yield return new WaitForSeconds(0.1f);
+        }
+        CollectWitnesses();
 
         // 문이 열리는 사이 포획이 시작됐다면 숨지 않는다 (부활 후 캐비닛으로 끌려가는 것을 막는다)
         if (PlayerCaughtSequence.IsRunning || player == null)
@@ -103,7 +181,9 @@ public class HideSpot : MonoBehaviour, IInteractable
             Unsubscribe();
             subscribed = hide;
             hide.OnHidingChanged += OnHidingChanged;
+            NotifyWitnesses();
         }
+        else ClearWitnesses();
         SetDoors(false);
         busy = false;
     }

@@ -79,6 +79,108 @@ public class MonsterChase : MonoBehaviour
     private MonsterDoorOpener doorOpener;
     private bool WaitingForDoor => doorOpener != null && doorOpener.IsWaitingForDoor;
 
+    // ───── 비콘 강제 어그로 / 은신 목격 추격 ─────
+    private float forcedUntil;
+    private HideSpot huntSpot;
+    private bool huntOpening;      // 캐비넷 앞에 도착해 멈춘 상태
+    private bool huntDoorsOpened;
+    private float huntFaceTimer;
+    private float huntOpenTimer;
+    private float huntDeadline;
+
+    public bool IsForcedAggro => Time.time < forcedUntil;
+
+    /// <summary>seconds 동안 시야와 상관없이 플레이어의 현재 위치를 추적한다 (속도/공격 규칙은 그대로). 은신/포획/재배치 시 해제.</summary>
+    public void ForceAggro(float seconds)
+    {
+        if (PlayerHide.IsPlayerHiding || PlayerCaughtSequence.IsRunning) return;
+        forcedUntil = Time.time + seconds;
+    }
+
+    public void ClearForcedAggro() { forcedUntil = 0f; }
+
+    bool HuntingCurrent => huntSpot != null && PlayerHide.IsPlayerHiding && PlayerHide.Instance != null && PlayerHide.Instance.CurrentSpot == huntSpot;
+
+    /// <summary>은신 진입 시점의 목격 판정 (실제 Raycast 시야). 은신 상태와 무관하게 평소 감지 규칙(거리/LOS)을 그대로 쓴다.</summary>
+    public bool SeesPlayerForHide()
+    {
+        if (!isActiveAndEnabled || agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
+        if (attackStopTimer > 0f || PlayerCaughtSequence.IsRunning) return false;
+        return SeesPlayerIgnoringHide();
+    }
+
+    /// <summary>플레이어가 실제로 숨는 모습을 봤다: 그 캐비넷으로 가서 문을 열고 포획한다.</summary>
+    public void BeginHideHunt(HideSpot spot)
+    {
+        if (spot == null) return;
+        huntSpot = spot;
+        huntOpening = false;
+        huntDoorsOpened = false;
+        huntFaceTimer = 0f;
+        huntDeadline = Time.time + 25f;
+        forcedUntil = 0f;
+        isScanningRoom = false;
+        isChasing = true;
+        loseTimer = loseTargetTime;
+    }
+
+    private void CancelHunt() { huntSpot = null; huntOpening = false; huntDoorsOpened = false; huntFaceTimer = 0f; }
+
+    private void TickHideHunt()
+    {
+        isChasing = true;
+        loseTimer = loseTargetTime;
+        isScanningRoom = false;
+
+        if (Time.time > huntDeadline) { CancelHunt(); return; }   // 도달 불가: 일반 규칙(숨은 플레이어는 포기)
+
+        if (huntOpening)
+        {
+            // 도착: 멈춰서 캐비넷을 똑바로 바라본 뒤 문을 연다 → 문이 다 열리면 짧게 대치(0.3초) → 포획
+            agent.isStopped = true;
+            agent.velocity = Vector3.zero;
+            Vector3 look = huntSpot.transform.position - transform.position;
+            look.y = 0f;
+            float ang = 0f;
+            if (look.sqrMagnitude > 0.01f)
+            {
+                Quaternion want = Quaternion.LookRotation(look);
+                ang = Quaternion.Angle(transform.rotation, want);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, want, 360f * Time.deltaTime);
+            }
+            huntFaceTimer += Time.deltaTime;
+            if (!huntDoorsOpened && (ang <= 8f || huntFaceTimer >= 0.8f))
+            {
+                huntDoorsOpened = true;
+                huntOpenTimer = huntSpot.ForceOpenDoors() + 0.3f;
+            }
+            if (huntDoorsOpened)
+            {
+                huntOpenTimer -= Time.deltaTime;
+                if (huntOpenTimer <= 0f)
+                {
+                    CancelHunt();
+                    AttackPlayer();   // 캐비닛에서 부드럽게 끌어낸 뒤 기존 잡힘 연출
+                }
+            }
+            return;
+        }
+
+        Vector3 front = huntSpot.MonsterFrontPoint;
+        if (!WaitingForDoor) agent.isStopped = false;
+        agent.SetDestination(front);
+        Vector3 d = front - transform.position;
+        d.y = 0f;
+        bool arrived = d.magnitude <= 1.0f || (!agent.pathPending && agent.hasPath && agent.remainingDistance <= agent.stoppingDistance + 0.3f);
+        if (arrived && d.magnitude <= 3.0f && huntSpot.IsFrontClearFor(transform, target))
+        {
+            huntOpening = true;
+            huntFaceTimer = 0f;
+            agent.isStopped = true;
+            agent.velocity = Vector3.zero;
+        }
+    }
+
     void Start()
     {
         agent = GetComponent<NavMeshAgent>();
@@ -129,6 +231,8 @@ public class MonsterChase : MonoBehaviour
         {
             isChasing = false;
             loseTimer = 0f;
+            forcedUntil = 0f;
+            CancelHunt();
             attackStopTimer = attackStopDuration;
             if (doorOpener != null) doorOpener.ResetDoorState();
             if (agent != null && agent.enabled && agent.isOnNavMesh)
@@ -140,8 +244,10 @@ public class MonsterChase : MonoBehaviour
         }
 
         // 0. 플레이어가 캐비넷에 숨은 경우 즉시 추격 해제 및 순찰 복귀
-        if (PlayerHide.IsPlayerHiding)
+        if (PlayerHide.IsPlayerHiding && !HuntingCurrent)
         {
+            forcedUntil = 0f;      // 정상 은신: 강제 어그로도 해제
+            CancelHunt();
             if (isChasing)
             {
                 isChasing = false;
@@ -149,6 +255,13 @@ public class MonsterChase : MonoBehaviour
                 RecordVisitedPoint(transform.position);
                 PickSmartPatrolPoint();
             }
+        }
+        else if (!PlayerHide.IsPlayerHiding && huntSpot != null)
+        {
+            // 도착 전에 플레이어가 나왔다: 일반 추격으로 전환
+            CancelHunt();
+            isChasing = true;
+            loseTimer = loseTargetTime;
         }
 
         if (target == null || !agent.enabled || !agent.isOnNavMesh) return;
@@ -171,6 +284,15 @@ public class MonsterChase : MonoBehaviour
             return;
         }
 
+        // 1.5 숨는 모습을 본 캐비넷으로 이동 → 문 강제 개방 → 포획
+        if (HuntingCurrent)
+        {
+            TickHideHunt();
+            UpdateStatsByHeartRate();
+            UpdateMonsterColor();
+            return;
+        }
+
         // 2. 플레이어 접촉 공격 판정
         float distToPlayer = Vector3.Distance(
             new Vector3(transform.position.x, 0f, transform.position.z),
@@ -184,7 +306,7 @@ public class MonsterChase : MonoBehaviour
         }
 
         // 3. 시야 감지 판정
-        if (IsPlayerInSight())
+        if (IsPlayerInSight() || IsForcedAggro)
         {
             isChasing = true;
             isScanningRoom = false;
@@ -223,6 +345,8 @@ public class MonsterChase : MonoBehaviour
         isChasing = false;
         isScanningRoom = false;
         loseTimer = 0f;
+        forcedUntil = 0f;
+        CancelHunt();
         stuckTimer = 0f;
         scanHoldTimer = 0f;
         if (doorOpener != null) doorOpener.ResetDoorState();
@@ -266,6 +390,8 @@ public class MonsterChase : MonoBehaviour
 
     private void AttackPlayer()
     {
+        forcedUntil = 0f;
+        CancelHunt();
         isChasing = false;
         isScanningRoom = false;
         loseTimer = 0f;
@@ -273,7 +399,8 @@ public class MonsterChase : MonoBehaviour
 
         // 잡힘 연출/피해 처리는 PlayerCaughtSequence가 전담 (한 번만 실행)
         bool wasRunning = PlayerCaughtSequence.IsRunning;
-        PlayerCaughtSequence.TriggerCaught(transform);
+        if (PlayerHide.IsPlayerHiding) PlayerCaughtSequence.TriggerCaughtFromHide(transform);
+        else PlayerCaughtSequence.TriggerCaught(transform);
         if (!wasRunning && PlayerCaughtSequence.IsRunning) OnAttack?.Invoke(this);
 
         attackStopTimer = attackStopDuration;
@@ -504,6 +631,12 @@ public class MonsterChase : MonoBehaviour
         if (target == null) return false;
         // 플레이어가 캐비넷에 숨어 있으면 감지 불가
         if (PlayerHide.IsPlayerHiding) return false;
+        return SeesPlayerIgnoringHide();
+    }
+
+    private bool SeesPlayerIgnoringHide()
+    {
+        if (target == null) return false;
 
         Vector3 dirToTarget = target.position - transform.position;
         dirToTarget.y = 0;
