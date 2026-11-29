@@ -54,6 +54,14 @@ public class DocumentInspect : MonoBehaviour, IInteractable
 
     void Awake() => EnsureCollider(gameObject);
 
+#if UNITY_EDITOR
+    // 인스펙터에서 이미지를 넣으면 모드를 Image 로 자동 전환
+    void OnValidate()
+    {
+        if (image != null && mode == ContentMode.Text) mode = ContentMode.Image;
+    }
+#endif
+
     // ───────── IInteractable ─────────
     public string GetInteractionText() => (!isActiveAndEnabled || IsInspecting || PosterInspect.IsInspecting) ? string.Empty : prompt;
 
@@ -63,7 +71,8 @@ public class DocumentInspect : MonoBehaviour, IInteractable
         if (IsInspecting || PosterInspect.IsInspecting) return;
         if (PlayerHide.IsPlayerHiding || GameMenuManager.MenuOpen) return;
 
-        if (mode == ContentMode.Text)
+        // 이미지가 들어 있으면 mode 가 Text 로 남아 있어도 이미지로 띄운다 (기본값이 Text 라 바꾸는 걸 놓치기 쉬움)
+        if (mode == ContentMode.Text && image == null)
         {
             // 원샷 자막: 조작을 막지 않고 바로 끝난다 (다시 E 를 누르면 처음부터 다시 표시)
             DocumentSubtitleUI.Show(text, displaySeconds > 0f ? displaySeconds : DocumentSubtitleUI.AutoSeconds(text));
