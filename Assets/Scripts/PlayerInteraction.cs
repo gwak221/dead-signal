@@ -56,6 +56,9 @@ public class PlayerInteraction : MonoBehaviour
     public bool InteractionEnabled => interactionEnabled;
     public PlayerInventory Inventory => inventory;
 
+    /// <summary>이번 프레임 E 상호작용 대상으로 조준 중인 IInteractable (없으면 null). LateUpdate 에서 읽으면 이번 프레임 값.</summary>
+    public Component AimedInteractable { get; private set; }
+
     /// <summary>E로 환경 상호작용을 했을 때 /줍기(F)를 했을 때 (사운드용).</summary>
     public event System.Action OnInteracted;
 
@@ -80,6 +83,7 @@ public class PlayerInteraction : MonoBehaviour
     {
         aimOwner = null;
         aimIsPickup = false;
+        AimedInteractable = null;
 
         UpdateMedkitUse();
         UpdateSyringeUse();
@@ -269,6 +273,7 @@ public class PlayerInteraction : MonoBehaviour
 
             if (interactable != null)
             {
+                AimedInteractable = interactable as Component;
                 string message = interactable.GetInteractionText();
 
                 if (interactionText != null)

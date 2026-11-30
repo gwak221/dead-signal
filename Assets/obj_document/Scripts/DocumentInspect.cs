@@ -5,7 +5,8 @@ using UnityEngine;
 /// 바닥·책상·상자 속 서류(일기, 쪽지, 실험 기록 등)를 E 로 읽는 공통 상호작용.
 /// 같은 서류 메시에 이 컴포넌트를 붙이고 인스펙터 값만 바꿔 서로 다른 내용을 띄운다.
 ///  - Image : 배경을 어둡게 하고 서류 이미지를 화면 중앙에 띄운다 (조작 잠금, E 또는 ESC 로 닫기). PosterOverlayUI 사용.
-///  - Text  : 게임을 멈추지 않고 화면 하단에 자막처럼 글을 띄웠다가 저절로 사라진다 (조작 그대로). DocumentSubtitleUI 사용.
+///  - Text  : 게임을 멈추지 않고 화면 하단에 자막처럼 글을 띄운다 (조작 그대로). DocumentSubtitleUI 사용.
+///            에임이 이 서류에 있는 동안 유지되고, 벗어나면 1초(DocumentSubtitleUI.LingerSeconds) 뒤 사라진다.
 /// 줌은 없다 (PosterInspect 와 달리 놓인 방향 무관). 콜라이더가 없으면 메시 크기에 맞는 BoxCollider 를 자동으로 붙인다.
 /// </summary>
 [DisallowMultipleComponent]
@@ -28,8 +29,6 @@ public class DocumentInspect : MonoBehaviour, IInteractable
     [Header("Text 모드")]
     [Tooltip("화면 하단에 그대로 출력할 글 (줄바꿈 그대로 표시)")]
     [TextArea(4, 15)] public string text = "";
-    [Tooltip("글이 완전히 보이는 시간(초). 0 이면 글 길이로 자동 (3~14초)")]
-    [Min(0f)] public float displaySeconds = 0f;
 
     [Header("연출")]
     [Tooltip("열 때 재생할 사운드 (AudioManager 이름). 비우면 없음")]
@@ -48,11 +47,20 @@ public class DocumentInspect : MonoBehaviour, IInteractable
     FirstPersonController controller;
     PlayerInteraction interaction;
     bool savedControls, savedInteraction;
+    PlayerInteraction textReader;   // Text 모드: 자막을 띄운 플레이어 (에임 확인용)
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => Active = null;
 
     void Awake() => EnsureCollider(gameObject);
+
+#if UNITY_EDITOR
+    // 인스펙터에서 이미지를 넣으면 모드를 Image 로 자동 전환
+    void OnValidate()
+    {
+        if (image != null && mode == ContentMode.Text) mode = ContentMode.Image;
+    }
+#endif
 
     // ───────── IInteractable ─────────
     public string GetInteractionText() => (!isActiveAndEnabled || IsInspecting || PosterInspect.IsInspecting) ? string.Empty : prompt;
@@ -63,10 +71,12 @@ public class DocumentInspect : MonoBehaviour, IInteractable
         if (IsInspecting || PosterInspect.IsInspecting) return;
         if (PlayerHide.IsPlayerHiding || GameMenuManager.MenuOpen) return;
 
-        if (mode == ContentMode.Text)
+        // 이미지가 들어 있으면 mode 가 Text 로 남아 있어도 이미지로 띄운다 (기본값이 Text 라 바꾸는 걸 놓치기 쉬움)
+        if (mode == ContentMode.Text && image == null)
         {
-            // 원샷 자막: 조작을 막지 않고 바로 끝난다 (다시 E 를 누르면 처음부터 다시 표시)
-            DocumentSubtitleUI.Show(text, displaySeconds > 0f ? displaySeconds : DocumentSubtitleUI.AutoSeconds(text));
+            // 자막: 조작을 막지 않는다. 에임이 이 서류에 있는 동안 유지 (LateUpdate 의 UpdateTextHold)
+            DocumentSubtitleUI.Show(this, text);
+            textReader = player;
             if (!string.IsNullOrEmpty(openSound)) AudioManager.Play(openSound);
             return;
         }
@@ -92,6 +102,7 @@ public class DocumentInspect : MonoBehaviour, IInteractable
     // ───────── 진행 ─────────
     void LateUpdate()
     {
+        UpdateTextHold();
         if (phase == Phase.Idle) return;
 
         // 잡힘 연출 등 다른 연출이 시작되면 즉시 닫는다
@@ -119,6 +130,14 @@ public class DocumentInspect : MonoBehaviour, IInteractable
                 if (t >= 1f) Finish();
                 break;
         }
+    }
+
+    /// <summary>Text 자막: 플레이어 에임이 이 서류에 있으면 유지 (LateUpdate 라 PlayerInteraction 의 이번 프레임 판정 이후).</summary>
+    void UpdateTextHold()
+    {
+        if (textReader == null) return;
+        if (!DocumentSubtitleUI.IsShowingFor(this)) { textReader = null; return; }   // 사라졌거나 다른 글로 교체됨
+        if (textReader.AimedInteractable == this) DocumentSubtitleUI.KeepAlive(this);
     }
 
     void BeginClose()
