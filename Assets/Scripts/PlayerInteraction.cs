@@ -373,7 +373,7 @@ public class PlayerInteraction : MonoBehaviour
     {
         if (!interactionEnabled) return false;
         if (GameProgress.IsEnded || PlayerCaughtSequence.IsRunning) return false;
-        if (ExitCutsceneController.IsPlaying || Monster2ReleaseSequence.IsPlaying) return false;
+        if (ExitCutsceneController.IsPlaying || Monster2ReleaseSequence.IsPlaying || TutorialMonsterIntroSequence.IsPlaying) return false;
         var fpc = GetComponent<FirstPersonController>();
         return fpc == null || fpc.ControlsEnabled;
     }
