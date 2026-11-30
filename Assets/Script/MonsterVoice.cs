@@ -96,6 +96,13 @@ public class MonsterVoice : MonoBehaviour
         Schedule(true);
     }
 
+    /// <summary>튜토리얼 인트로에서 이미 spot 사운드를 재생한 경우 추격 시작 시 중복 재생을 막는다.</summary>
+    public void MarkSpotPlayed()
+    {
+        lastSpot = Time.time;
+        Schedule(true);
+    }
+
     void HandleStunned(MonsterStun _) => AudioManager.StopExclusive(transform, 0.1f);
 
     void Schedule(bool chasing)

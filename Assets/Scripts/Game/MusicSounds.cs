@@ -149,6 +149,7 @@ public class MusicSounds : MonoBehaviour
             if (h == null) { hounds.RemoveAt(i); continue; }
             if (h.isActiveAndEnabled && h.IsChasingPlayer) count++;
         }
+        if (TutorialMonsterIntroSequence.IsThreatMusicActive) count++;
         return count;
     }
 
@@ -164,7 +165,7 @@ public class MusicSounds : MonoBehaviour
         if (count > 0 && !caught && !ended)
         {
             noChaserSince = -1f;
-            if (!chasing) StartChase();
+            if (!chasing) StartChase(TutorialMonsterIntroSequence.IsThreatMusicActive);
         }
         else if (chasing)
         {
@@ -183,13 +184,13 @@ public class MusicSounds : MonoBehaviour
         }
     }
 
-    void StartChase()
+    void StartChase(bool immediate = false)
     {
         chasing = true;
         chase.Stop(chaseCutFade);
         chase = AudioManager.Play(chaseMusic);
         Log("추격 시작 — 쫓는 적 " + lastCount + "마리");
-        chaseFade = chaseFadeIn > 0f ? 0f : 1f;
+        chaseFade = immediate || chaseFadeIn <= 0f ? 1f : 0f;
         chase.SetVolume(chaseFade);
     }
 

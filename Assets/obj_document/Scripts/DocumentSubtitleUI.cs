@@ -2,10 +2,12 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 서류 Text 모드용 하단 자막. 게임을 멈추지 않고(조작·화면 그대로) 글을 잠깐 띄웠다가 저절로 사라진다.
+/// 서류 Text 모드용 하단 자막. 게임을 멈추지 않고(조작·화면 그대로) 글을 띄운다.
+///  - 띄운 쪽(owner)이 매 프레임 KeepAlive 를 부르는 동안 유지되고, 끊기면 LingerSeconds 뒤 페이드아웃.
+///    (DocumentInspect: 에임이 그 서류에 있는 동안 KeepAlive) 그 사이 다시 KeepAlive 하면 계속 유지.
 ///  - 처음 Show 할 때 Canvas 를 자동 생성한다(씬에 둘 필요 없음).
 ///  - 새 글을 띄우면 이전 글을 바로 교체한다.
-///  - 표시 시간은 Time.deltaTime 기준이라 일시정지(timeScale 0) 중에는 멈춘다. 메뉴가 열려 있으면 숨긴다.
+///  - 시간은 Time.deltaTime 기준이라 일시정지(timeScale 0) 중에는 멈춘다. 메뉴가 열려 있으면 숨긴다.
 ///  - 정렬 순서 125: 숨기 화면(120) 위, 포스터/서류 오버레이(130) 아래.
 /// </summary>
 public class DocumentSubtitleUI : MonoBehaviour
@@ -23,21 +25,26 @@ public class DocumentSubtitleUI : MonoBehaviour
     CanvasGroup group;
     Text label;
     RectTransform panel;
-    float hold;      // 완전히 보이는 시간
-    float elapsed;
+    /// <summary>KeepAlive 가 끊긴 뒤 사라지기 시작할 때까지의 시간(초).</summary>
+    public const float LingerSeconds = 1f;
+
+    object owner;    // 글을 띄운 쪽 (KeepAlive 대상 확인용)
+    float elapsed;   // Show 이후 시간 (페이드인)
+    float sinceKeep; // 마지막 KeepAlive 이후 시간
     bool showing;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => instance = null;
 
-    /// <summary>글을 하단에 띄운다. seconds 는 완전히 보이는 시간(페이드 제외).</summary>
-    public static void Show(string text, float seconds)
+    /// <summary>글을 하단에 띄운다. owner 가 KeepAlive 를 계속 부르는 동안 유지되고, 끊기면 LingerSeconds 뒤 사라진다.</summary>
+    public static void Show(object owner, string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         Ensure();
+        instance.owner = owner;
         instance.label.text = text;
-        instance.hold = Mathf.Max(0.5f, seconds);
         instance.elapsed = 0f;
+        instance.sinceKeep = 0f;
         instance.showing = true;
         instance.gameObject.SetActive(true);
         instance.group.alpha = 0f;
@@ -60,17 +67,20 @@ public class DocumentSubtitleUI : MonoBehaviour
     {
         if (instance == null) return;
         instance.showing = false;
+        instance.owner = null;
         instance.group.alpha = 0f;
         instance.gameObject.SetActive(false);
     }
 
     public static bool IsShowing => instance != null && instance.showing;
 
-    /// <summary>글 길이로 읽을 시간을 추정 (기본 2.5초 + 글자당 0.07초, 3~14초).</summary>
-    public static float AutoSeconds(string text)
+    /// <summary>owner 가 띄운 글이 아직 보이는 중인가 (사라지는 중 포함).</summary>
+    public static bool IsShowingFor(object owner) => IsShowing && owner != null && instance.owner == owner;
+
+    /// <summary>owner 가 띄운 글이면 사라짐 타이머를 초기화해 계속 유지한다 (사라지는 중이면 다시 선명해진다).</summary>
+    public static void KeepAlive(object owner)
     {
-        int n = string.IsNullOrEmpty(text) ? 0 : text.Replace("\n", "").Replace(" ", "").Length;
-        return Mathf.Clamp(2.5f + n * 0.07f, 3f, 14f);
+        if (IsShowingFor(owner)) instance.sinceKeep = 0f;
     }
 
     void Update()
@@ -81,13 +91,12 @@ public class DocumentSubtitleUI : MonoBehaviour
         if (PlayerCaughtSequence.IsRunning || PosterInspect.IsInspecting || DocumentInspect.IsInspecting) { Hide(); return; }
 
         elapsed += Time.deltaTime;
-        float a;
-        if (elapsed < FadeIn) a = elapsed / FadeIn;
-        else if (elapsed < FadeIn + hold) a = 1f;
-        else a = 1f - (elapsed - FadeIn - hold) / FadeOut;
+        sinceKeep += Time.deltaTime;
+        float aIn = Mathf.Clamp01(elapsed / FadeIn);
+        float aOut = sinceKeep <= LingerSeconds ? 1f : 1f - (sinceKeep - LingerSeconds) / FadeOut;
 
-        if (a <= 0f && elapsed > FadeIn) { Hide(); return; }
-        group.alpha = GameMenuManager.MenuOpen ? 0f : Mathf.Clamp01(a);
+        if (aOut <= 0f) { Hide(); return; }
+        group.alpha = GameMenuManager.MenuOpen ? 0f : Mathf.Min(aIn, Mathf.Clamp01(aOut));
     }
 
     static void Ensure()
