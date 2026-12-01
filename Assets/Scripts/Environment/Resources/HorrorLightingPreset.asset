@@ -38,7 +38,7 @@ MonoBehaviour:
   bloomScatter: 0.72
   vignetteIntensity: 0.42
   vignetteSmoothness: 0.5
-  chromaticAberration: 0.12
+  chromaticAberration: 0.22
   filmGrainType: 4
   filmGrainIntensity: 0.38
   filmGrainResponse: 0.7

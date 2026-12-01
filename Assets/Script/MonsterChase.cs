@@ -17,6 +17,18 @@ public class MonsterChase : MonoBehaviour
     public float patrolSpeed = 2.5f;
     public float chaseSpeed = 6.5f; // 걷기 5 / 달리기 9 사이
 
+    [Header("심박수 연동 수색 이동")]
+    [Tooltip("플레이어 심박수(BPM)가 이 값을 초과하면 해당 시점의 플레이어 위치로 수색 이동합니다.")]
+    public float heartRateAlertThreshold = 120f;
+    [Tooltip("심박수 감지로 수색 이동할 때의 이동 속도 (순찰 2.5 ~ 추격 6.5 사이).")]
+    public float heartInvestigateSpeed = 4.5f;
+    private bool isInvestigatingHeartRate = false;
+    private Vector3 heartInvestigateTarget;
+    private float heartRecheckCooldown = 0f;
+    private bool heartPathRetryAttempted = false;
+    /// <summary>심박수 감지로 마지막 포착 지점을 수색 이동 중인지 (읽기 전용 외부 상태).</summary>
+    public bool IsInvestigatingHeartRate => isInvestigatingHeartRate;
+
     [Header("근접 감지 설정 (360도 전방향)")]
     [Tooltip("시야각에 상관없이(등 뒤나 옆) 이 반경 내에 플레이어가 들어오면 즉시 감지합니다.")]
     public float closeDetectRadius = 3.6f; // 이전 2.8
@@ -60,6 +72,7 @@ public class MonsterChase : MonoBehaviour
     public float colorChangeSpeed = 5f;
     private List<Material> monsterMaterials = new List<Material>();
     private List<Color> originalColors = new List<Color>();
+    private bool materialsCached = false;
 
     [Header("스마트 광역 순찰 설정")]
     public float patrolRadius = 28f;      
@@ -79,24 +92,15 @@ public class MonsterChase : MonoBehaviour
     private MonsterDoorOpener doorOpener;
     private bool WaitingForDoor => doorOpener != null && doorOpener.IsWaitingForDoor;
 
-    void Start()
+    void Awake()
     {
-        agent = GetComponent<NavMeshAgent>();
-        doorOpener = GetComponent<MonsterDoorOpener>();
-        if (doorOpener == null) doorOpener = gameObject.AddComponent<MonsterDoorOpener>();
-        RemoveRangeVisuals();
+        EnsureMaterialCache();
+    }
 
-        agent.angularSpeed = 360f;
-        agent.acceleration = 16f;
-        agent.autoBraking = true;
-
-        if (target == null)
-        {
-            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
-            if (playerObj != null) target = playerObj.transform;
-        }
-
-
+    void EnsureMaterialCache()
+    {
+        if (materialsCached) return;
+        materialsCached = true;
         Renderer[] renderers = GetComponentsInChildren<Renderer>();
         foreach (Renderer r in renderers)
         {
@@ -109,6 +113,33 @@ public class MonsterChase : MonoBehaviour
                 else originalColors.Add(Color.white);
             }
         }
+    }
+
+    void Start()
+    {
+        agent = GetComponent<NavMeshAgent>();
+        doorOpener = GetComponent<MonsterDoorOpener>();
+        if (doorOpener == null) doorOpener = gameObject.AddComponent<MonsterDoorOpener>();
+        RemoveRangeVisuals();
+
+        agent.angularSpeed = 360f;
+        agent.acceleration = 16f;
+        agent.autoBraking = true;
+
+        // 빌드(Player)에서는 NavMeshSurface 데이터가 에이전트 생성보다 늦게 올라와 'Failed to create agent because there is no valid NavMesh' 가 나고
+        // 에이전트가 NavMesh 밖에 남아(isOnNavMesh=false) 몬스터가 전혀 움직이지 않을 수 있다 (에디터에서는 발생하지 않음).
+        // Start 시점에는 NavMesh 가 로드돼 있으므로 가까운 NavMesh 위로 Warp 해 에이전트를 다시 만든다 (Hound 는 이미 같은 처리).
+        if (agent.enabled && !agent.isOnNavMesh && NavMesh.SamplePosition(transform.position, out NavMeshHit startHit, 20f, NavMesh.AllAreas))
+            agent.Warp(startHit.position);
+        Debug.Log($"[MonsterChase] {name} agent.isOnNavMesh={agent.isOnNavMesh} (Start)");
+
+        if (target == null)
+        {
+            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+            if (playerObj != null) target = playerObj.transform;
+        }
+
+        EnsureMaterialCache();
 
         viewRadius = baseViewRadius * detectionMultiplier;
         RecordVisitedPoint(transform.position);
@@ -121,11 +152,14 @@ public class MonsterChase : MonoBehaviour
         if (PlayerCaughtSequence.IsRunning)
         {
             isChasing = false;
+            isInvestigatingHeartRate = false;
+            heartRecheckCooldown = 0f;
             loseTimer = 0f;
             attackStopTimer = attackStopDuration;
             if (doorOpener != null) doorOpener.ResetDoorState();
             if (agent != null && agent.enabled && agent.isOnNavMesh)
             {
+                agent.speed = patrolSpeed;
                 agent.isStopped = true;
                 agent.velocity = Vector3.zero;
             }
@@ -165,12 +199,9 @@ public class MonsterChase : MonoBehaviour
         }
 
         // 2. 플레이어 접촉 공격 판정
-        float distToPlayer = Vector3.Distance(
-            new Vector3(transform.position.x, 0f, transform.position.z),
-            new Vector3(target.position.x, 0f, target.position.z)
-        );
+        float distToPlayer = HorizontalDistance(transform.position, target.position);
 
-        if (distToPlayer <= attackRange && !PlayerHide.IsPlayerHiding)
+        if (distToPlayer <= attackRange && !PlayerHide.IsPlayerHiding && HasClearContact())
         {
             AttackPlayer();
             return;
@@ -181,6 +212,7 @@ public class MonsterChase : MonoBehaviour
         {
             isChasing = true;
             isScanningRoom = false;
+            isInvestigatingHeartRate = false;
             if (!WaitingForDoor) agent.isStopped = false;   // 문이 열리길 기다리는 중이면 정지 유지
             loseTimer = loseTargetTime;
         }
@@ -202,11 +234,65 @@ public class MonsterChase : MonoBehaviour
         }
         else
         {
-            SmartPatrolBehavior();
+            if (heartRecheckCooldown > 0f)
+                heartRecheckCooldown = Mathf.Max(0f, heartRecheckCooldown - Time.deltaTime);
+
+            if (!isInvestigatingHeartRate)
+                TryStartHeartRateInvestigation();
+
+            if (isInvestigatingHeartRate)
+                HeartRateInvestigateBehavior();
+            else
+                SmartPatrolBehavior();
         }
 
         UpdateStatsByHeartRate();
         UpdateMonsterColor();
+    }
+
+    /// <summary>인트로 포효 등 추격 직전 상태에서 몬스터 색상을 추격 붉은색으로 즉시/선형 보간합니다.</summary>
+    public void SetAlertColorFactor(float blend01)
+    {
+        EnsureMaterialCache();
+        float k = Mathf.Clamp01(blend01);
+        for (int i = 0; i < monsterMaterials.Count; i++)
+        {
+            Material mat = monsterMaterials[i];
+            if (mat == null) continue;
+            Color targetColor = Color.Lerp(originalColors[i], chaseColor, k);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", targetColor);
+            if (mat.HasProperty("_Color")) mat.color = targetColor;
+        }
+    }
+
+    /// <summary>튜토리얼 인트로 연출 직후 즉시 추격 상태로 진입합니다.</summary>
+    public void BeginChaseFromIntro()
+    {
+        EnsureMaterialCache();
+        if (agent == null) agent = GetComponent<NavMeshAgent>();
+        if (target == null)
+        {
+            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+            if (playerObj != null) target = playerObj.transform;
+        }
+        isScanningRoom = false;
+        isInvestigatingHeartRate = false;
+        heartRecheckCooldown = 0f;
+        attackStopTimer = 0f;
+        loseTimer = loseTargetTime;
+        if (doorOpener != null) doorOpener.ResetDoorState();
+        if (PlayerHide.IsPlayerHiding || GameProgress.IsEnded || PlayerCaughtSequence.IsRunning)
+        {
+            isChasing = false;
+            return;
+        }
+        isChasing = true;
+        if (agent != null && agent.enabled && agent.isOnNavMesh)
+        {
+            agent.isStopped = false;
+            if (target != null) agent.SetDestination(target.position);
+        }
+        UpdateStatsByHeartRate();
     }
 
     /// <summary>잡힘 연출 중 암전 상태에서 호출: 새 위치로 안전하게 재배치하고 추격/순찰 상태를 초기화.</summary>
@@ -215,6 +301,8 @@ public class MonsterChase : MonoBehaviour
         if (agent == null) agent = GetComponent<NavMeshAgent>();
         isChasing = false;
         isScanningRoom = false;
+        isInvestigatingHeartRate = false;
+        heartRecheckCooldown = 0f;
         loseTimer = 0f;
         stuckTimer = 0f;
         scanHoldTimer = 0f;
@@ -238,10 +326,31 @@ public class MonsterChase : MonoBehaviour
         RecordVisitedPoint(transform.position);
     }
 
+    // 얇은 벽(0.2m) 너머에 붙어 있어도 수평 거리만으로 포획되던 문제 방지: 몬스터와 플레이어 사이에 벽/문 등 콜라이더가 있으면 접촉 포획 불가.
+    // (Monster 2 의 CanReachAndAttackPlayer 와 같은 규칙)
+    private bool HasClearContact()
+    {
+        Vector3 from = transform.position + Vector3.up * 1.0f;
+        Vector3 to = target.position + Vector3.up * 1.0f;
+        Vector3 d = to - from;
+        float dist = d.magnitude;
+        if (dist < 0.05f) return true;
+        var hits = Physics.RaycastAll(from, d / dist, dist, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Transform t = hits[i].collider.transform;
+            if (t.IsChildOf(transform) || t.IsChildOf(target) || target.IsChildOf(t)) continue;
+            return false;
+        }
+        return true;
+    }
+
     private void AttackPlayer()
     {
         isChasing = false;
         isScanningRoom = false;
+        isInvestigatingHeartRate = false;
+        heartRecheckCooldown = 0f;
         loseTimer = 0f;
         if (doorOpener != null) doorOpener.ResetDoorState();
 
@@ -256,14 +365,148 @@ public class MonsterChase : MonoBehaviour
         agent.ResetPath();
     }
 
-    // HeartRate 시스템은 이번 통합에서 생략: 추격/순찰 상태에 따라 고정 속도 사용.
     private void UpdateStatsByHeartRate()
     {
-        agent.speed = isChasing ? chaseSpeed : patrolSpeed;
+        agent.speed = isChasing ? chaseSpeed
+                    : (isInvestigatingHeartRate ? heartInvestigateSpeed : patrolSpeed);
         // 심박수가 높을수록 탐지 "거리"만 증가 (FOV/LOS/Raycast 판정은 그대로)
         var hr = HeartRateController.Instance;
         detectionMultiplier = hr != null ? hr.DetectionMultiplier : 1f;
         viewRadius = baseViewRadius * detectionMultiplier;
+    }
+
+    private bool IsHeartRateOverThreshold()
+    {
+        var hr = HeartRateController.Instance;
+        return hr != null && hr.CurrentBpm > heartRateAlertThreshold;
+    }
+
+    private bool TryGetReachablePlayerNavPoint(out Vector3 destination)
+    {
+        destination = transform.position;
+        if (target == null || agent == null || !agent.enabled || !agent.isOnNavMesh)
+            return false;
+
+        if (!NavMesh.SamplePosition(target.position, out NavMeshHit hit, 6f, NavMesh.AllAreas))
+            return false;
+
+        NavMeshPath path = new NavMeshPath();
+        if (!agent.CalculatePath(hit.position, path) || path.status == NavMeshPathStatus.PathInvalid)
+            return false;
+
+        if (path.status == NavMeshPathStatus.PathComplete)
+        {
+            destination = hit.position;
+            return true;
+        }
+
+        // 잠긴 문 등으로 경로가 일부만 열려 있으면 도달 가능한 마지막 코너까지만 접근
+        if (path.corners.Length > 0)
+        {
+            Vector3 reachableEnd = path.corners[path.corners.Length - 1];
+            if (HorizontalDistance(transform.position, reachableEnd) > agent.stoppingDistance + 0.8f)
+            {
+                destination = reachableEnd;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool TryStartHeartRateInvestigation()
+    {
+        if (PlayerHide.IsPlayerHiding || heartRecheckCooldown > 0f || !IsHeartRateOverThreshold())
+            return false;
+
+        if (!TryGetReachablePlayerNavPoint(out Vector3 dest))
+            return false;
+
+        if (HorizontalDistance(transform.position, dest) <= agent.stoppingDistance + 0.55f)
+            return false;
+
+        BeginHeartRateInvestigationTo(dest);
+        return true;
+    }
+
+    private void BeginHeartRateInvestigationTo(Vector3 dest)
+    {
+        isInvestigatingHeartRate = true;
+        isScanningRoom = false;
+        scanHoldTimer = 0f;
+        stuckTimer = 0f;
+        heartPathRetryAttempted = false;
+        heartInvestigateTarget = dest;
+        if (!WaitingForDoor) agent.isStopped = false;
+        agent.SetDestination(heartInvestigateTarget);
+    }
+
+    private void HeartRateInvestigateBehavior()
+    {
+        if (WaitingForDoor)
+        {
+            stuckTimer = 0f;
+            return;
+        }
+
+        if (agent.pathPending) return;
+
+        // 스턴·컷신 등으로 경로만 유실되었고 아직 목표 지점에 미도달이면 한 번만 동일 목표로 재출발
+        if (!agent.hasPath && !heartPathRetryAttempted && agent.pathStatus != NavMeshPathStatus.PathInvalid
+            && HorizontalDistance(transform.position, heartInvestigateTarget) > agent.stoppingDistance + 0.55f)
+        {
+            heartPathRetryAttempted = true;
+            if (agent.SetDestination(heartInvestigateTarget))
+                return;
+        }
+
+        bool arrivedOrFinished = !agent.hasPath
+            || agent.pathStatus == NavMeshPathStatus.PathInvalid
+            || agent.remainingDistance <= agent.stoppingDistance + 0.35f;
+
+        if (arrivedOrFinished)
+        {
+            stuckTimer = 0f;
+
+            // 도착 시점에도 여전히 120 초과이고 숨지 않았다면 그 시점의 플레이어 위치로 재이동
+            if (!PlayerHide.IsPlayerHiding && IsHeartRateOverThreshold()
+                && TryGetReachablePlayerNavPoint(out Vector3 nextDest)
+                && HorizontalDistance(transform.position, nextDest) > agent.stoppingDistance + 0.55f)
+            {
+                BeginHeartRateInvestigationTo(nextDest);
+                return;
+            }
+
+            FinishHeartRateInvestigation(scanRoom: true, cooldown: 0.75f);
+            return;
+        }
+
+        if (agent.velocity.sqrMagnitude < 0.05f)
+        {
+            stuckTimer += Time.deltaTime;
+            if (stuckTimer >= 1.2f)
+                FinishHeartRateInvestigation(scanRoom: false, cooldown: 1.0f);
+        }
+        else
+        {
+            stuckTimer = 0f;
+        }
+    }
+
+    private void FinishHeartRateInvestigation(bool scanRoom, float cooldown)
+    {
+        isInvestigatingHeartRate = false;
+        stuckTimer = 0f;
+        heartRecheckCooldown = cooldown;
+        RecordVisitedPoint(transform.position);
+        if (scanRoom) TryStartOpenRoomScan();
+        else PickSmartPatrolPoint();
+    }
+
+    private static float HorizontalDistance(Vector3 a, Vector3 b)
+    {
+        float dx = a.x - b.x;
+        float dz = a.z - b.z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
     }
 
     private void SmartPatrolBehavior()

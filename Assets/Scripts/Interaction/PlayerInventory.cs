@@ -897,7 +897,7 @@ public class PlayerInventory : MonoBehaviour
         if (BeaconPipeQte.IsOpen) return true;
         if (PlayerCaughtSequence.IsRunning || PlayerHide.IsPlayerHiding) return true;
         if (GameProgress.IsEnded || GameMenuManager.MenuOpen) return true;
-        if (ExitCutsceneController.IsPlaying || Monster2ReleaseSequence.IsPlaying) return true;
+        if (ExitCutsceneController.IsPlaying || Monster2ReleaseSequence.IsPlaying || TutorialMonsterIntroSequence.IsPlaying) return true;
         return false;
     }
 
