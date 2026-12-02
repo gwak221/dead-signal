@@ -5,9 +5,11 @@ public class EmergencyLight : MonoBehaviour
 {
     [Header("연결")]
     public Beacon targetBeacon;
-    public Light ledLight;
-    public Renderer ledRenderer;
-    [Tooltip("LED 머티리얼이 들어 있는 슬롯 번호 (MeshRenderer > Materials 의 Element 번호)")]
+    [Tooltip("LED 색을 따라 바뀌는 빛들 (여러 개 가능)")]
+    public Light[] ledLights;
+    [Tooltip("LED 머티리얼이 들어 있는 렌더러들 (여러 개 가능)")]
+    public Renderer[] ledRenderers;
+    [Tooltip("LED 머티리얼이 들어 있는 슬롯 번호 (MeshRenderer > Materials 의 Element 번호). 모든 LED 렌더러에 같은 번호를 쓴다")]
     public int ledMaterialIndex = 2;
 
     [Header("방 범위 (비상등 기준 로컬 좌표)")]
@@ -94,7 +96,7 @@ public class EmergencyLight : MonoBehaviour
         baseIntensities.Clear();
         foreach (Light l in FindObjectsByType<Light>(FindObjectsSortMode.None))
         {
-            if (l == ledLight) continue;                                         // 내 LED 빛
+            if (ledLights != null && System.Array.IndexOf(ledLights, l) >= 0) continue;   // 내 LED 빛
             if (l.transform.IsChildOf(transform)) continue;                      // 비상등에 달린 다른 빛
             if (targetBeacon != null && l.transform.IsChildOf(targetBeacon.transform)) continue;   // 비콘 상태등
             if (l.type == LightType.Directional) continue;                       // 해/달 같은 전역 빛은 방 조명이 아님
@@ -255,18 +257,28 @@ public class EmergencyLight : MonoBehaviour
     void ApplyColor(Color c)
     {
         // 1) 주변을 비추는 빛
-        if (ledLight != null) ledLight.color = c;
+        if (ledLights != null)
+            foreach (Light l in ledLights)
+                if (l != null) l.color = c;
 
         // 2) LED 부분 머티리얼
-        if (ledRenderer == null) return;
+        if (ledRenderers == null) return;
+        foreach (Renderer r in ledRenderers)
+        {
+            if (r == null) continue;   // 배열에 빈 칸이 있으면 건너뜀
 
-        // .materials 는 이 렌더러 전용 복사본 배열을 돌려준다 (원본 M_EnergencyLED 는 그대로).
-        Material[] mats = ledRenderer.materials;
-        if (ledMaterialIndex < 0 || ledMaterialIndex >= mats.Length) return;   // 번호가 틀리면 건너뜀
+            // .materials 는 이 렌더러 전용 복사본 배열을 돌려준다 (원본 M_EnergencyLED 는 그대로).
+            Material[] mats = r.materials;
+            if (ledMaterialIndex < 0 || ledMaterialIndex >= mats.Length)
+            {
+                Debug.LogWarning($"[EmergencyLight] {name}: {r.name} 에 Element {ledMaterialIndex} 이 없습니다.", r);
+                continue;   // 번호가 틀린 렌더러만 건너뛰고 나머지는 계속
+            }
 
-        Material led = mats[ledMaterialIndex];
-        led.SetColor("_BaseColor", c);       // 표면 색 (URP Lit)
-        led.SetColor("_EmissionColor", c);   // 스스로 빛나는 색
+            Material led = mats[ledMaterialIndex];
+            led.SetColor("_BaseColor", c);       // 표면 색 (URP Lit)
+            led.SetColor("_EmissionColor", c);   // 스스로 빛나는 색
+        }
     }
 
     // 어떤 비콘이든 켜지면 모든 비상등에 이 함수가 불린다 → 내 방 비콘일 때만 반응
