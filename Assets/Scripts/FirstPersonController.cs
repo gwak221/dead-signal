@@ -5,7 +5,7 @@ public class FirstPersonController : MonoBehaviour
 {
     [Header("Movement")]
     public float moveSpeed = 5f;
-    public float runSpeed = 9f;
+    public float runSpeed = 7.5f;
     public float gravity = -20f;
 
     [Header("Mouse Look")]

@@ -108,7 +108,7 @@ MonoBehaviour:
     clips:
     - {fileID: 8300000, guid: e9ca5211c88bc504d953b23dbfc98379, type: 3}
     avoidRepeat: 1
-    volume: 1
+    volume: 0.352
     volumeJitter: 0.05
     pitch: 1
     pitchJitter: 0.05
@@ -180,7 +180,7 @@ MonoBehaviour:
     rolloff: 1
     loop: 0
     ignorePause: 0
-    note: "Enemy2 Patrol idle growl (HoundVoice)"
+    note: Enemy2 Patrol idle growl (HoundVoice)
   - name: en2_spot
     clips:
     - {fileID: 8300000, guid: 2d32c7d72b79586479b18b9b93db69ca, type: 3}
@@ -196,7 +196,7 @@ MonoBehaviour:
     rolloff: 1
     loop: 0
     ignorePause: 0
-    note: "Enemy2 spotted player, ChargePrep enter (HoundVoice)"
+    note: Enemy2 spotted player, ChargePrep enter (HoundVoice)
   - name: en2_dash
     clips:
     - {fileID: 8300000, guid: b7652be7db69fc548acb5159497e8c32, type: 3}
@@ -212,7 +212,7 @@ MonoBehaviour:
     rolloff: 1
     loop: 0
     ignorePause: 0
-    note: "Enemy2 Charge start one-shot (HoundVoice)"
+    note: Enemy2 Charge start one-shot (HoundVoice)
   - name: en2_step_walk
     clips:
     - {fileID: 8300000, guid: d25bf25db9c765d458433d1f0cbe2d02, type: 3}
@@ -235,7 +235,7 @@ MonoBehaviour:
     rolloff: 1
     loop: 0
     ignorePause: 0
-    note: "Enemy2 patrol footstep, distance based (HoundVoice)"
+    note: Enemy2 patrol footstep, distance based (HoundVoice)
   - name: en2_step_dash
     clips:
     - {fileID: 8300000, guid: 53436b13427cb7846883c7b0fe333b84, type: 3}
@@ -254,7 +254,7 @@ MonoBehaviour:
     rolloff: 1
     loop: 0
     ignorePause: 0
-    note: "Enemy2 Charge/AcceleratedChase footstep, distance based (HoundVoice)"
+    note: Enemy2 Charge/AcceleratedChase footstep, distance based (HoundVoice)
   - name: box_open
     clips:
     - {fileID: 8300000, guid: 0a24df9608b198e41b159c4e80975c63, type: 3}
@@ -763,7 +763,7 @@ MonoBehaviour:
     - {fileID: 8300000, guid: ef5d041e5d01502409f204f090e5f4ff, type: 3}
     - {fileID: 8300000, guid: 2324e06d005d96b40bb15e2abf658054, type: 3}
     avoidRepeat: 1
-    volume: 0.8
+    volume: 0.468
     volumeJitter: 0.05
     pitch: 1
     pitchJitter: 0
@@ -866,7 +866,7 @@ MonoBehaviour:
     clips:
     - {fileID: 8300000, guid: 6ee4f0a27286dbd48a7f7657b38bc4ee, type: 3}
     avoidRepeat: 1
-    volume: 1
+    volume: 0.237
     volumeJitter: 0
     pitch: 1
     pitchJitter: 0
