@@ -832,7 +832,7 @@ public class SettingsMenu : MonoBehaviour
 
     public void CycleVolume()
     {
-        AudioListener.volume = Prev(AudioListener.volume, Vol);
+        MasterAudio.Volume = Prev(MasterAudio.Volume, Vol);
         Refresh();
     }
 
@@ -848,7 +848,7 @@ public class SettingsMenu : MonoBehaviour
         if (fps == null) fps = FindFirstObjectByType<FirstPersonController>();
         float sens = fps != null ? fps.mouseSensitivity : 0.05f;
         sensText.text = Mathf.RoundToInt(sens / 0.05f * 100f) + "%";
-        if (volText != null) volText.text = Mathf.RoundToInt(AudioListener.volume * 100f) + "%";
+        if (volText != null) volText.text = Mathf.RoundToInt(MasterAudio.Volume * 100f) + "%";
         if (windowText != null) windowText.text = Screen.fullScreen ? "FULLSCREEN" : "WINDOW";
     }
 

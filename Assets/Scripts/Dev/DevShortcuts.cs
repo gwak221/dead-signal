@@ -11,6 +11,7 @@ using UnityEngine.SceneManagement;
 ///   F2~F5   메인 비콘: 최초 스폰에서 실제 이동 경로가 가까운 순서 (F2 가장 가까움 … F5 가장 멂)
 ///   F6/F7   Monster 1 / Monster 2 를 플레이어 근처로 소환 (씬의 기존 개체를 옮기므로 중복 생성 없음)
 ///   F8      유령 모드: 스텔스 + 무적 + 벽 통과 + 비행 (WASD, Space 상승, Ctrl 하강, Shift 고속)
+///   F9/F10  UI 숨김 / 전체 음소거 (DevCapture)
 /// </summary>
 [DefaultExecutionOrder(50)] // FirstPersonController.Update(시선) 다음
 public class DevShortcuts : MonoBehaviour
