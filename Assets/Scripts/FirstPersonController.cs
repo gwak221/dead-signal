@@ -90,7 +90,8 @@ public class FirstPersonController : MonoBehaviour
             return;
         }
 
-        Move();
+        if (GhostState.Active) IsSprinting = false;   // 촬영용 유령 모드: 이동은 DevShortcuts 가 담당 (시선은 그대로)
+        else Move();
         Look();
         // V키 1/3인칭 전환은 폐기 (1인칭 고정).
     }

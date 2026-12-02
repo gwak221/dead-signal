@@ -1,6 +1,5 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
@@ -43,10 +42,6 @@ public class PlayerCaughtSequence : MonoBehaviour
 
     [Header("Get Up")]
     public float getUpDuration = 1.0f;
-
-    [Header("Debug")]
-    [Tooltip("F10 = Monster 1에게 강제로 잡힘, F12 = Monster 2(Hound)에게 강제로 잡힘 (에디터/개발 빌드 전용). F9 는 탈출구 컷씬, F11 은 Monster 2 등장 컷씬에 사용.")]
-    public bool debugKey = true;
 
     FirstPersonController controller;
     PlayerInteraction interaction;
@@ -150,6 +145,7 @@ public class PlayerCaughtSequence : MonoBehaviour
     {
         var s = Ensure();
         if (s == null || s.running) return;
+        if (CaptureBlocked) return;
         if (PlayerHide.IsPlayerHiding) return;
         s.caughtBy = attacker != null ? attacker : (FindFirstObjectByType<MonsterChase>() != null ? FindFirstObjectByType<MonsterChase>().transform : null);
         s.CaptureHoundSnapshot();
@@ -171,7 +167,7 @@ public class PlayerCaughtSequence : MonoBehaviour
     public static void TriggerCaughtFromHide(Transform attacker)
     {
         var s = Ensure();
-        if (s == null || s.running) return;
+        if (s == null || s.running || CaptureBlocked) return;
         var hide = PlayerHide.Instance;
         if (hide == null || !hide.IsHiding) { TriggerCaught(attacker); return; }
         Vector3 fromPos = s.transform.position;
@@ -186,17 +182,8 @@ public class PlayerCaughtSequence : MonoBehaviour
         if (!s.running) s.pullFromHide = false;
     }
 
-    /// <summary>Monster 2 (E-07 Hound) 잡힘/공격 시퀀스 실행 (F12 디버그 등).</summary>
-    public static void TriggerCaughtHound()
-    {
-        var hound = FindFirstObjectByType<MonsterHoundAI>(FindObjectsInactive.Include);
-        if (hound == null)
-        {
-            Debug.LogWarning("[PlayerCaughtSequence] F12: 씬에서 MonsterHoundAI(Monster 2)를 찾지 못했습니다.");
-            return;
-        }
-        TriggerCaught(hound.transform);
-    }
+    /// <summary>포획 불가 상태: 탈출 컷씬 중(스턴 회복 등으로 몬스터가 다시 켜져도) 또는 유령 모드(무적).</summary>
+    static bool CaptureBlocked => GhostState.Active || ExitCutsceneController.IsPlaying;
 
     void CaptureHoundSnapshot()
     {
@@ -207,19 +194,6 @@ public class PlayerCaughtSequence : MonoBehaviour
             savedHoundPos = hound.transform.position;
             savedHoundRot = hound.transform.rotation;
         }
-    }
-
-    void Update()
-    {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (debugKey && Keyboard.current != null)
-        {
-            if (Keyboard.current.f10Key.wasPressedThisFrame)
-                TriggerCaught();
-            else if (Keyboard.current.f12Key.wasPressedThisFrame)
-                TriggerCaughtHound();
-        }
-#endif
     }
 
     PlayerBloodDeathEffect EnsureBloodEffect()

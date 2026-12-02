@@ -40,6 +40,9 @@ public class GameProgress : MonoBehaviour
     RectTransform beaconRoot;
     GameObject clearPanel;
 
+    /// <summary>ESCAPED / GAME OVER 만 담는 캔버스 (컷씬이 게임 HUD 를 숨길 때 제외한다).</summary>
+    public static Canvas EndingCanvas { get; private set; }
+
     public static int ActiveBeacons => Instance.activeBeacons;
     public static int RequiredBeacons => Instance.registeredBeacons > 0 ? Instance.registeredBeacons : Instance.defaultRequiredBeacons;
     public static bool EscapeUnlocked => ActiveBeacons >= RequiredBeacons;
@@ -86,7 +89,7 @@ public class GameProgress : MonoBehaviour
     public static void TriggerGameOver()
     {
         var g = Instance;
-        if (g.gameOver || g.escaped) return;
+        if (g.gameOver || g.escaped || ExitCutsceneController.IsPlaying) return;   // 탈출 컷씬 중에는 사망 없음
         g.gameOver = true;
         Debug.Log("[GameProgress] GAME OVER");
 
@@ -169,6 +172,7 @@ public class GameProgress : MonoBehaviour
         var canvas = canvasGo.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 200;
+        EndingCanvas = canvas;
         var scaler = canvasGo.GetComponent<UnityEngine.UI.CanvasScaler>();
         scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080);

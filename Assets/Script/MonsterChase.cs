@@ -129,11 +129,30 @@ public class MonsterChase : MonoBehaviour
     /// <summary>seconds 동안 시야와 상관없이 플레이어의 현재 위치를 추적한다 (속도/공격 규칙은 그대로). 은신/포획/재배치 시 해제.</summary>
     public void ForceAggro(float seconds)
     {
-        if (PlayerHide.IsPlayerHiding || PlayerCaughtSequence.IsRunning) return;
+        if (PlayerHide.IsPlayerHiding || PlayerCaughtSequence.IsRunning || GhostState.Active) return;
         forcedUntil = Time.time + seconds;
     }
 
     public void ClearForcedAggro() { forcedUntil = 0f; }
+
+    /// <summary>플레이어를 완전히 놓친다 (유령 모드): 강제 어그로/캐비넷 추적/추격/심박 수색을 해제하고 순찰로 복귀.</summary>
+    public void ForgetPlayer()
+    {
+        bool engaged = isChasing || isInvestigatingHeartRate || huntSpot != null || IsForcedAggro;
+        forcedUntil = 0f;
+        CancelHunt();
+        if (!engaged) return;
+        isChasing = false;
+        isInvestigatingHeartRate = false;
+        isScanningRoom = false;
+        heartRecheckCooldown = 0f;
+        loseTimer = 0f;
+        if (agent != null && agent.enabled && agent.isOnNavMesh)
+        {
+            if (attackStopTimer <= 0f) agent.isStopped = false;
+            PickSmartPatrolPoint();
+        }
+    }
 
     bool HuntingCurrent => huntSpot != null && PlayerHide.IsPlayerHiding && PlayerHide.Instance != null && PlayerHide.Instance.CurrentSpot == huntSpot;
 
@@ -141,14 +160,14 @@ public class MonsterChase : MonoBehaviour
     public bool SeesPlayerForHide()
     {
         if (!isActiveAndEnabled || agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
-        if (attackStopTimer > 0f || PlayerCaughtSequence.IsRunning) return false;
+        if (attackStopTimer > 0f || PlayerCaughtSequence.IsRunning || GhostState.Active) return false;
         return SeesPlayerIgnoringHide();
     }
 
     /// <summary>플레이어가 실제로 숨는 모습을 봤다: 그 캐비넷으로 가서 문을 열고 포획한다.</summary>
     public void BeginHideHunt(HideSpot spot)
     {
-        if (spot == null) return;
+        if (spot == null || GhostState.Active) return;
         huntSpot = spot;
         huntOpening = false;
         huntDoorsOpened = false;
@@ -291,6 +310,8 @@ public class MonsterChase : MonoBehaviour
             loseTimer = loseTargetTime;
         }
 
+        if (GhostState.Active) ForgetPlayer();   // 유령 모드(스텔스)는 강제 어그로보다 우선
+
         if (target == null || !agent.enabled || !agent.isOnNavMesh) return;
 
         // 1. 공격 후 4초 정지 처리
@@ -323,7 +344,7 @@ public class MonsterChase : MonoBehaviour
         // 2. 플레이어 접촉 공격 판정
         float distToPlayer = HorizontalDistance(transform.position, target.position);
 
-        if (distToPlayer <= attackRange && !PlayerHide.IsPlayerHiding && HasClearContact())
+        if (distToPlayer <= attackRange && !PlayerHide.IsPlayerHiding && !GhostState.Active && HasClearContact())
         {
             AttackPlayer();
             return;
@@ -403,7 +424,7 @@ public class MonsterChase : MonoBehaviour
         attackStopTimer = 0f;
         loseTimer = loseTargetTime;
         if (doorOpener != null) doorOpener.ResetDoorState();
-        if (PlayerHide.IsPlayerHiding || GameProgress.IsEnded || PlayerCaughtSequence.IsRunning)
+        if (PlayerHide.IsPlayerHiding || GameProgress.IsEnded || PlayerCaughtSequence.IsRunning || GhostState.Active)
         {
             isChasing = false;
             return;
@@ -542,7 +563,7 @@ public class MonsterChase : MonoBehaviour
 
     private bool TryStartHeartRateInvestigation()
     {
-        if (PlayerHide.IsPlayerHiding || heartRecheckCooldown > 0f || !IsHeartRateOverThreshold())
+        if (PlayerHide.IsPlayerHiding || GhostState.Active || heartRecheckCooldown > 0f || !IsHeartRateOverThreshold())
             return false;
 
         if (!TryGetReachablePlayerNavPoint(out Vector3 dest))
@@ -853,7 +874,7 @@ public class MonsterChase : MonoBehaviour
 
     private bool SeesPlayerIgnoringHide()
     {
-        if (target == null) return false;
+        if (target == null || GhostState.Active) return false;
 
         Vector3 dirToTarget = target.position - transform.position;
         dirToTarget.y = 0;
