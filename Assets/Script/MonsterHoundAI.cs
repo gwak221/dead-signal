@@ -131,6 +131,106 @@ public class MonsterHoundAI : MonoBehaviour
     private readonly List<Material> eyeMaterials = new List<Material>();
     private readonly List<Color> baseEyeEmissions = new List<Color>();
 
+    // ───── 비콘 강제 어그로 / 은신 목격 추격 ─────
+    private float forcedUntil;
+    private HideSpot huntSpot;
+    private bool huntOpening;      // 캐비넷 앞에 도착해 멈춘 상태
+    private bool huntDoorsOpened;
+    private float huntFaceTimer;
+    private float huntOpenTimer;
+    private float huntDeadline;
+
+    public bool IsForcedAggro => Time.time < forcedUntil;
+
+    /// <summary>seconds 동안 시야와 상관없이 플레이어의 현재 위치를 추적한다 (속도/돌진 규칙은 그대로). 은신/포획/재배치 시 해제.</summary>
+    public void ForceAggro(float seconds)
+    {
+        if (PlayerHide.IsPlayerHiding || PlayerCaughtSequence.IsRunning) return;
+        forcedUntil = Time.time + seconds;
+    }
+
+    public void ClearForcedAggro() { forcedUntil = 0f; }
+
+    private bool HuntingCurrent => huntSpot != null && PlayerHide.IsPlayerHiding && PlayerHide.Instance != null && PlayerHide.Instance.CurrentSpot == huntSpot;
+
+    private void CancelHunt() { huntSpot = null; huntOpening = false; huntDoorsOpened = false; huntFaceTimer = 0f; }
+
+    /// <summary>은신 진입 시점의 목격 판정 (부채꼴 시야 + 벽 Raycast, 평소 규칙 그대로).</summary>
+    public bool SeesPlayerForHide()
+    {
+        if (!isActiveAndEnabled || agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
+        if (attackStopTimer > 0f || state == HoundState.Attack || PlayerCaughtSequence.IsRunning) return false;
+        return IsPlayerInSight(allowHiddenIfAlerted: false);
+    }
+
+    /// <summary>플레이어가 숨는 모습을 봤다: 그 캐비넷으로 가서 문을 열고 포획한다.</summary>
+    public void BeginHideHunt(HideSpot spot)
+    {
+        if (spot == null || state == HoundState.Attack) return;
+        huntSpot = spot;
+        huntOpening = false;
+        huntDoorsOpened = false;
+        huntFaceTimer = 0f;
+        huntDeadline = Time.time + 25f;
+        forcedUntil = 0f;
+        hasSpottedPlayer = true;
+        lastKnownTargetPos = spot.MonsterFrontPoint;
+        hasLastKnownPos = true;
+        if (state == HoundState.Patrol) EnterAcceleratedChase();   // 돌진/회복 중이면 끝난 뒤 추격으로 이어진다
+    }
+
+    private void TickHideHunt()
+    {
+        agent.speed = acceleratedChaseSpeed;
+        if (Time.time > huntDeadline) { CancelHunt(); return; }
+
+        if (huntOpening)
+        {
+            // 도착: 멈춰서 캐비넷을 똑바로 바라본 뒤 문을 연다 → 문이 다 열리면 짧게 대치(0.3초) → 포획
+            agent.isStopped = true;
+            agent.velocity = Vector3.zero;
+            Vector3 look = huntSpot.transform.position - transform.position;
+            look.y = 0f;
+            float ang = 0f;
+            if (look.sqrMagnitude > 0.01f)
+            {
+                Quaternion want = Quaternion.LookRotation(look);
+                ang = Quaternion.Angle(transform.rotation, want);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, want, 360f * Time.deltaTime);
+            }
+            huntFaceTimer += Time.deltaTime;
+            if (!huntDoorsOpened && (ang <= 8f || huntFaceTimer >= 0.8f))
+            {
+                huntDoorsOpened = true;
+                huntOpenTimer = huntSpot.ForceOpenDoors() + 0.3f;
+            }
+            if (huntDoorsOpened)
+            {
+                huntOpenTimer -= Time.deltaTime;
+                if (huntOpenTimer <= 0f)
+                {
+                    CancelHunt();
+                    EnterAttack();   // 캐비닛에서 부드럽게 끌어낸 뒤 기존 잡힘 연출
+                }
+            }
+            return;
+        }
+
+        agent.isStopped = false;
+        Vector3 front = huntSpot.MonsterFrontPoint;
+        agent.SetDestination(front);
+        Vector3 d = front - transform.position;
+        d.y = 0f;
+        bool arrived = d.magnitude <= 1.0f || (!agent.pathPending && agent.hasPath && agent.remainingDistance <= agent.stoppingDistance + 0.3f);
+        if (arrived && d.magnitude <= 3.0f && huntSpot.IsFrontClearFor(transform, target))
+        {
+            huntOpening = true;
+            huntFaceTimer = 0f;
+            agent.isStopped = true;
+            agent.velocity = Vector3.zero;
+        }
+    }
+
     private float EffectiveViewDistance => unlimitedViewDistance ? maxRaycastDistance : fallbackViewRadius;
 
     void Awake()
@@ -214,6 +314,8 @@ public class MonsterHoundAI : MonoBehaviour
         // 잡힘 연출 진행 중에는 AI 일시 정지 (PlayerCaughtSequence가 위치/시선 연출 제어)
         if (PlayerCaughtSequence.IsRunning)
         {
+            forcedUntil = 0f;
+            CancelHunt();
             if (state == HoundState.Attack || IsAlerted)
             {
                 attackStopTimer = attackStopDuration;
@@ -231,8 +333,16 @@ public class MonsterHoundAI : MonoBehaviour
 
         // 은신 공통 규칙(Monster 1 과 동일): 플레이어가 캐비넷에 숨으면 발각 상태를 즉시 해제하고 순찰로 복귀.
         // (원본 Hound 의 '발각 후 숨어도 추적 유지'보다 DEAD SIGNAL 공통 은신 규칙을 우선)
-        if (PlayerHide.IsPlayerHiding && hasSpottedPlayer && state != HoundState.Attack)
+        if (!PlayerHide.IsPlayerHiding && huntSpot != null)
         {
+            // 도착 전에 플레이어가 나왔다: 일반 추격으로 전환
+            CancelHunt();
+            if (target != null) { lastKnownTargetPos = target.position; hasLastKnownPos = true; }
+        }
+        if (PlayerHide.IsPlayerHiding && hasSpottedPlayer && state != HoundState.Attack && !HuntingCurrent)
+        {
+            forcedUntil = 0f;      // 정상 은신: 강제 어그로도 해제
+            CancelHunt();
             hasSpottedPlayer = false;
             if (state == HoundState.ChargePrep || state == HoundState.AcceleratedChase ||
                 (state == HoundState.Recovery && !recoveryFromAttack))
@@ -390,6 +500,8 @@ public class MonsterHoundAI : MonoBehaviour
     {
         if (attackTriggeredThisCycle) return;
         attackTriggeredThisCycle = true;
+        forcedUntil = 0f;
+        CancelHunt();
         hasSpottedPlayer = false;
         state = HoundState.Attack;
         stateTimer = 0.2f;
@@ -409,13 +521,9 @@ public class MonsterHoundAI : MonoBehaviour
         }
 
         // 캐비넷 등에 숨은 상태라면 강제로 밖으로 꺼낸 뒤 기존 잡힘 연출 실행
-        if (PlayerHide.IsPlayerHiding && PlayerHide.Instance != null)
-        {
-            PlayerHide.Instance.Exit();
-        }
-
         attackStopTimer = attackStopDuration;
-        PlayerCaughtSequence.TriggerCaught(transform);
+        if (PlayerHide.IsPlayerHiding) PlayerCaughtSequence.TriggerCaughtFromHide(transform);
+        else PlayerCaughtSequence.TriggerCaught(transform);
     }
 
     private void EnterRecovery(bool fromAttack = false, Vector3? impactNormal = null)
@@ -474,6 +582,13 @@ public class MonsterHoundAI : MonoBehaviour
     private void UpdatePatrol()
     {
         agent.speed = patrolSpeed;
+
+        // 비콘 강제 어그로: 시야와 상관없이 추격 시작 (돌진은 시야가 확보됐을 때만 기존 규칙대로)
+        if (IsForcedAggro && !PlayerHide.IsPlayerHiding)
+        {
+            EnterAcceleratedChase();
+            return;
+        }
 
         // 부채꼴 시야(무제한 레이캐스트, 벽에 막힘)로 플레이어 포착
         if (IsPlayerInSight(allowHiddenIfAlerted: false))
@@ -559,11 +674,18 @@ public class MonsterHoundAI : MonoBehaviour
 
     private void UpdateAcceleratedChase()
     {
+        if (HuntingCurrent)
+        {
+            TickHideHunt();
+            return;
+        }
+
         agent.isStopped = false;
         agent.speed = acceleratedChaseSpeed;
 
+        bool forced = IsForcedAggro && !PlayerHide.IsPlayerHiding;
         bool inSight = IsPlayerInSight(allowHiddenIfAlerted: true);
-        if (inSight)
+        if (inSight || forced)
         {
             chaseLoseSightTimer = 0f;
             lastKnownTargetPos = GetEffectiveTargetPosition();
@@ -575,7 +697,7 @@ public class MonsterHoundAI : MonoBehaviour
         }
 
         // 시야에서 벗어난 동안에는 플레이어의 실시간 위치(벽 너머 추적)가 아니라 '마지막으로 본 위치'로 간다.
-        Vector3 chaseDest = (!inSight && hasLastKnownPos) ? lastKnownTargetPos : GetChaseNavDestination();
+        Vector3 chaseDest = (!inSight && !forced && hasLastKnownPos) ? lastKnownTargetPos : GetChaseNavDestination();
         agent.SetDestination(chaseDest);
 
         // 마지막 발견 위치에 도착했는데도 안 보이면 제자리에서 둘러본다 (유예 시간이 끝날 때까지)
@@ -629,7 +751,8 @@ public class MonsterHoundAI : MonoBehaviour
             // 1초 멈춤 후에도 원래 부채꼴 시야(거리 무제한, 벽에 막힘) 안에 있으면 저속 추격, 아니면 순찰 복귀
             // 시야에 없어도 방금까지 추격 중이었고(숨지 않았다면) 마지막 발견 위치로 계속 추적한다 (바로 순찰로 돌아가지 않음)
             if (!recoveryFromAttack && (IsPlayerInSight(allowHiddenIfAlerted: hasSpottedPlayer)
-                || (hasSpottedPlayer && hasLastKnownPos && !PlayerHide.IsPlayerHiding)))
+                || (hasSpottedPlayer && hasLastKnownPos && !PlayerHide.IsPlayerHiding)
+                || HuntingCurrent))
             {
                 EnterAcceleratedChase();
             }
@@ -868,6 +991,8 @@ public class MonsterHoundAI : MonoBehaviour
     /// <summary>잡힘 연출 중 암전 상태에서 호출: 새 위치로 안전하게 재배치하고 상태를 초기화.</summary>
     public void Relocate(Vector3 pos, Quaternion rot)
     {
+        forcedUntil = 0f;
+        CancelHunt();
         if (agent == null) agent = GetComponent<NavMeshAgent>();
         if (doorOpener != null)
         {
