@@ -15,6 +15,11 @@ using UnityEngine.UI;
 public class ExitCutsceneController : MonoBehaviour
 {
     public static bool IsPlaying { get; private set; }
+    /// <summary>탈출 컷씬이 끝나 조작이 돌아왔는지 (컷씬 불가로 건너뛴 경우도 true). 마지막 비콘의 강제 어그로는 이 뒤에 건다.</summary>
+    public static bool Finished { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { IsPlaying = false; Finished = false; }
 
     public Camera cutsceneCamera;
     public EscapeDoorController escapeWall;
@@ -47,6 +52,7 @@ public class ExitCutsceneController : MonoBehaviour
 
     void Awake()
     {
+        Finished = false;   // 씬 재시작 시 초기화
         if (escapeWall == null) escapeWall = FindFirstObjectByType<EscapeDoorController>();
         if (escapeWall != null) escapeWall.deferOpen = true;   // 컷씬이 개방 시점을 제어
         if (cutsceneCamera != null) cutsceneCamera.enabled = false;
@@ -97,6 +103,7 @@ public class ExitCutsceneController : MonoBehaviour
         {
             // 안전장치: 컷씬 불가 시에도 문은 연다 (진행 불능 방지)
             if (escapeWall != null) { escapeWall.openDelay = 0.5f; escapeWall.OpenNow(); }
+            Finished = true;
             yield break;
         }
 
@@ -118,6 +125,16 @@ public class ExitCutsceneController : MonoBehaviour
             wasEnabled[i] = monsters[i].enabled;
             monsters[i].enabled = false;
             var ag = monsters[i].GetComponent<UnityEngine.AI.NavMeshAgent>();
+            if (ag != null && ag.enabled && ag.isOnNavMesh) { ag.isStopped = true; ag.velocity = Vector3.zero; }
+        }
+        // Monster 2 (Hound) 도 정지: 컷씬 동안 추격/이동하지 않게
+        var hounds = FindObjectsByType<MonsterHoundAI>(FindObjectsSortMode.None);
+        var houndWasEnabled = new bool[hounds.Length];
+        for (int i = 0; i < hounds.Length; i++)
+        {
+            houndWasEnabled[i] = hounds[i].enabled;
+            hounds[i].enabled = false;
+            var ag = hounds[i].GetComponent<UnityEngine.AI.NavMeshAgent>();
             if (ag != null && ag.enabled && ag.isOnNavMesh) { ag.isStopped = true; ag.velocity = Vector3.zero; }
         }
 
@@ -155,7 +172,15 @@ public class ExitCutsceneController : MonoBehaviour
             var ag = monsters[i].GetComponent<UnityEngine.AI.NavMeshAgent>();
             if (ag != null && ag.enabled && ag.isOnNavMesh) ag.isStopped = false;
         }
+        for (int i = 0; i < hounds.Length; i++)
+        {
+            if (hounds[i] == null) continue;
+            hounds[i].enabled = houndWasEnabled[i];
+            var ag = hounds[i].GetComponent<UnityEngine.AI.NavMeshAgent>();
+            if (ag != null && ag.enabled && ag.isOnNavMesh) ag.isStopped = false;
+        }
         IsPlaying = false;
+        Finished = true;     // → BeaconForcedAggro 가 이제 10초 강제 어그로를 건다
         EyeDamageEffect.Unsuppress(this);
         yield return Fade(1f, 0f);
     }

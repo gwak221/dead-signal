@@ -123,6 +123,13 @@ public class EmergencyLight : MonoBehaviour
         // 1) 배터리를 넣고 잠깐 아무 일도 없다
         yield return new WaitForSeconds(flickerDelay);
 
+        // 마지막 비콘이었다면 탈출 시퀀스(EscapeFx)가 맵 전체를 끈다 → 이 방만 따로 끄는 연출은 하지 않는다
+        if (GameProgress.EscapeUnlocked)
+        {
+            ApplyColor(activeColor);
+            yield break;
+        }
+
         // 2) 지지직: 짧은 간격으로 밝기를 무작위로 튀게 한다 (가끔은 거의 꺼짐)
         float t = 0f;
         while (t < flickerDuration)
@@ -202,7 +209,7 @@ public class EmergencyLight : MonoBehaviour
     }
 
     /// <summary>Emission 이 켜져 있고, 발광 색이 검정이 아닌 머티리얼인지.</summary>
-    static bool IsEmissive(Material m)
+    public static bool IsEmissive(Material m)
     {
         if (m == null || !m.HasProperty("_EmissionColor")) return false;
         if (!m.IsKeywordEnabled("_EMISSION")) return false;
@@ -210,7 +217,7 @@ public class EmergencyLight : MonoBehaviour
     }
 
     /// <summary>원본과 똑같지만 발광만 꺼진 복사본. 한 번 만든 건 다시 쓴다.</summary>
-    static Material GetOffCopy(Material src)
+    public static Material GetOffCopy(Material src)
     {
         if (offCopies.TryGetValue(src, out Material copy) && copy != null) return copy;
 

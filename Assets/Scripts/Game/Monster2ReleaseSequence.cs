@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.UI;
+using DeadSignal.Audio;
 
 /// <summary>
 /// 비콘이 정확히 2개 활성화되는 순간(GameProgress, 튜토리얼 비콘 제외) 한 번만 재생되는 E-07 Hound(Monster 2) 등장 컷씬.
@@ -66,6 +67,24 @@ public class Monster2ReleaseSequence : MonoBehaviour
 
     [Header("몇 번째 비콘에서 (정확히 이 개수)")]
     public int releaseAtBeaconCount = 2;
+
+    [Header("사운드 (AudioManager 이름, 비우면 재생 안 함)")]
+    [Tooltip("컷씬 화면이 밝아질 때 긴장 스팅어 (2D)")]
+    public string introStingSound = "en2_intro_sting";
+    [Tooltip("포효 준비: 침대더미 뒤에서 낮게 으르렁 (Hound 위치 3D)")]
+    public string growlSound = "en2_intro_growl";
+    [Tooltip("포효 준비: 침대더미가 덜컹덜컹 흔들림 (침대더미 위치 3D)")]
+    public string bedRattleSound = "en2_intro_rattle";
+    [Tooltip("돌진 순간: 침대더미가 부서지는 큰 충돌음 (침대더미 위치 3D)")]
+    public string crashSound = "en2_intro_crash";
+    [Tooltip("돌진 순간: Hound 포효 (Hound 위치 3D)")]
+    public string roarSound = "en2_intro_roar";
+    [Tooltip("방 밖으로 뛰쳐나감: 대시 (Hound 위치 3D, 기존 en2_dash 재사용)")]
+    public string dashSound = "en2_dash";
+    [Tooltip("날아간 침대들이 바닥에 떨어짐 (침대더미 위치 3D)")]
+    public string debrisLandSound = "en2_intro_debris";
+    [Tooltip("돌진 후 이 시간(초) 뒤에 침대 낙하음")]
+    public float debrisLandDelay = 0.45f;
 
     bool played;
     Image fade;
@@ -183,10 +202,14 @@ public class Monster2ReleaseSequence : MonoBehaviour
         Vector3 exit = houndExitPoint != null ? houndExitPoint.position : houndStart + hound.transform.forward * 7f;
         exit.y = houndStart.y;
 
+        Vector3 pilePos = PileCenter(houndStart);
+        PlaySound(introStingSound);
         yield return Fade(1f, 0f);
 
         // 3) 포효(ChargePrep): 침대더미 뒤에서 으르렁 + 카메라 천천히 접근
         if (anim != null) { anim.SetInteger(HashState, 2); anim.SetBool(HashIsMoving, false); }
+        PlaySound(growlSound, hound.transform);
+        PlaySound(bedRattleSound, pilePos);
         float t = 0f;
         while (t < roarTime)
         {
@@ -201,6 +224,10 @@ public class Monster2ReleaseSequence : MonoBehaviour
 
         // 4) 충돌: 침대더미 파괴(Collider 제거 + 파편 비산) + 장애물 해제 + Hound 돌진
         var debris = LaunchPile();
+        PlaySound(crashSound, pilePos);
+        PlaySound(roarSound, hound.transform);
+        PlaySound(dashSound, hound.transform);
+        bool debrisSoundPlayed = false;
         if (navBarrier != null) navBarrier.enabled = false;
         if (anim != null) { anim.SetInteger(HashState, 3); anim.SetBool(HashIsMoving, true); }
 
@@ -221,6 +248,7 @@ public class Monster2ReleaseSequence : MonoBehaviour
             if (run >= 1f && anim != null && anim.GetInteger(HashState) != 0) { anim.SetInteger(HashState, 5); anim.SetBool(HashIsMoving, false); }
 
             if (!pairsRestored && t > 0.45f) { SetDebrisPairCollisions(debris, false); pairsRestored = true; }
+            if (!debrisSoundPlayed && t >= debrisLandDelay) { PlaySound(debrisLandSound, pilePos); debrisSoundPlayed = true; }
 
             float shakeFade = Mathf.Clamp01(1f - shakeT / (burstTime + holdAfter * 0.6f));
             float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / (burstTime + holdAfter)));
@@ -260,6 +288,20 @@ public class Monster2ReleaseSequence : MonoBehaviour
         EyeDamageEffect.Unsuppress(this);
         yield return Fade(1f, 0f);
         yield return VerifyHoundPath();
+    }
+
+    // ───── 사운드 ─────
+    static void PlaySound(string name) { if (!string.IsNullOrEmpty(name)) AudioManager.Play(name); }
+    static void PlaySound(string name, Vector3 pos) { if (!string.IsNullOrEmpty(name)) AudioManager.Play(name, pos); }
+    static void PlaySound(string name, Transform target) { if (!string.IsNullOrEmpty(name) && target != null) AudioManager.Play(name, target); }
+
+    /// <summary>침대더미의 중심 (사운드 위치). 비어 있으면 Hound 위치.</summary>
+    Vector3 PileCenter(Vector3 fallback)
+    {
+        if (bedPile == null) return fallback;
+        Vector3 sum = Vector3.zero; int n = 0;
+        foreach (var b in bedPile) if (b != null) { sum += b.position; n++; }
+        return n > 0 ? sum / n : fallback;
     }
 
     /// <summary>컷씬 없이 즉시 해제(안전장치): 침대를 물리로 날려 보내고 AI 활성화.</summary>

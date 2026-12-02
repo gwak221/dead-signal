@@ -62,6 +62,9 @@ public class BeaconForcedAggro : MonoBehaviour
         var release = FindFirstObjectByType<Monster2ReleaseSequence>(FindObjectsInactive.Include);
         bool releaseOwed = release != null && !Monster2ReleaseSequence.IsReleased && GameProgress.ActiveBeacons >= release.releaseAtBeaconCount;
         if (Monster2ReleaseSequence.IsPlaying || ExitCutsceneController.IsPlaying || releaseOwed) return;   // 컷씬 보류
+        // 마지막 비콘: 탈출 컷씬은 한 프레임 뒤에 시작하므로 IsPlaying 만으로는 막히지 않는다 → 컷씬이 끝날 때까지 보류
+        if (GameProgress.EscapeUnlocked && !ExitCutsceneController.Finished
+            && FindFirstObjectByType<ExitCutsceneController>() != null) return;
 
         pending = false;
         foreach (var m in FindObjectsByType<MonsterChase>(FindObjectsSortMode.None)) m.ForceAggro(Duration);
