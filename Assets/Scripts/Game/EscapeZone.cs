@@ -15,7 +15,10 @@ public class EscapeZone : MonoBehaviour
     static void Check(Collider other)
     {
         if (!GameProgress.EscapeUnlocked || GameProgress.HasEscaped) return;
+        if (ExitCutsceneController.IsPlaying || GhostState.Active) return;   // 워크아웃은 끝에서 직접 CLEAR 처리
         if (other.GetComponentInParent<FirstPersonController>() == null) return;
-        GameProgress.TriggerEscape();
+        var cutscene = FindFirstObjectByType<ExitCutsceneController>();
+        if (cutscene != null && cutscene.isActiveAndEnabled) cutscene.PlayEnding();   // 워크아웃 없이 도달해도 같은 엔딩 연출
+        else GameProgress.TriggerEscape();
     }
 }

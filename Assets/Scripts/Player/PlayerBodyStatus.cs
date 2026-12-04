@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 public enum BodyPart
@@ -26,9 +25,6 @@ public class PlayerBodyStatus : MonoBehaviour
     [SerializeField] bool startEyePenalty;
     [SerializeField] bool startArmPenalty;
     [SerializeField] bool startLegPenalty;
-
-    [Header("Debug Keys (F6 Eye / F7 Arm / F8 Leg)")]
-    [SerializeField] bool enableDebugKeys = true;
 
     [Header("Eye")]
     [Tooltip("눈 파손 화면 효과 (가장자리 어둠/비네팅/흐림). 비우면 자동 추가.")]
@@ -106,25 +102,12 @@ public class PlayerBodyStatus : MonoBehaviour
         ApplyLeg(startLegPenalty, true);
     }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-    // [테스트 전용 — Editor / Development Build 에서만 컴파일. Release Build 에서는 F6/F7/F8 이 동작하지 않는다]
-    void Update()
-    {
-        if (!enableDebugKeys || Keyboard.current == null)
-            return;
-
-        var kb = Keyboard.current;
-        if (kb.f6Key.wasPressedThisFrame) SetEyePenalty(!eyePenalty);
-        if (kb.f7Key.wasPressedThisFrame) SetArmPenalty(!armPenalty);
-        if (kb.f8Key.wasPressedThisFrame) SetLegPenalty(!legPenalty);
-    }
-#endif
-
     // ───────────────────────── Public API ─────────────────────────
 
-    public void SetEyePenalty(bool active) => ApplyEye(active, false);
-    public void SetArmPenalty(bool active) => ApplyArm(active, false);
-    public void SetLegPenalty(bool active) => ApplyLeg(active, false);
+    // 탈출 컷씬 중에는 새 부상을 받지 않는다 (해제는 허용)
+    public void SetEyePenalty(bool active) { if (!active || !ExitCutsceneController.IsPlaying) ApplyEye(active, false); }
+    public void SetArmPenalty(bool active) { if (!active || !ExitCutsceneController.IsPlaying) ApplyArm(active, false); }
+    public void SetLegPenalty(bool active) { if (!active || !ExitCutsceneController.IsPlaying) ApplyLeg(active, false); }
 
     public void SetPenalty(BodyPart part, bool active)
     {

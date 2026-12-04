@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using DeadSignal.Audio;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.InputSystem;
 
 /// <summary>
 /// 시작 방(튜토리얼 방)의 잠금 해제된 문(DoorPair)을 플레이어가 열 때 한 번만 실행되는 인트로 시퀀스.
@@ -218,9 +217,6 @@ public class TutorialMonsterIntroSequence : MonoBehaviour
 
     void Update()
     {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        HandleDebugOpenDoorShortcut();
-#endif
         CheckOpenDoorThresholdTrigger();
 
         if (unlockDoorWhenChaseEnds && !IsPlaying && (monster == null || !monster.IsChasing))
@@ -356,7 +352,7 @@ public class TutorialMonsterIntroSequence : MonoBehaviour
 
     void HandleDoorMoved(DoorPair door, bool opening, bool byPlayer)
     {
-        if (played || IsPlaying || !opening || !byPlayer) return;
+        if (played || IsPlaying || !opening || !byPlayer || GhostState.Active) return;
         if (tutorialDoor == null || door != tutorialDoor || door.IsLocked) return;
         if (GameProgress.IsEnded || PlayerCaughtSequence.IsRunning) return;
 
@@ -1170,7 +1166,7 @@ public class TutorialMonsterIntroSequence : MonoBehaviour
 
     void CheckOpenDoorThresholdTrigger()
     {
-        if (played || IsPlaying || tutorialDoor == null || tutorialDoor.IsLocked || !tutorialDoor.IsOpen) return;
+        if (played || IsPlaying || GhostState.Active || tutorialDoor == null || tutorialDoor.IsLocked || !tutorialDoor.IsOpen) return;
         if (tutorialDoor.OpenProgress < 0.20f) return;
         if (GameProgress.IsEnded || PlayerCaughtSequence.IsRunning || GameMenuManager.MenuOpen) return;
 
@@ -1195,47 +1191,17 @@ public class TutorialMonsterIntroSequence : MonoBehaviour
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-    void HandleDebugOpenDoorShortcut()
+    /// <summary>[테스트 전용 — Editor / Development Build 전용] DevShortcuts(F6) 소환: 인트로 전의 식사 대기 상태를 컷신 없이 해제한다. 컷신 중이면 false.</summary>
+    public bool DebugReleaseMonster()
     {
-        var kb = Keyboard.current;
-        if (kb == null) return;
-        bool alt = kb.leftAltKey.isPressed || kb.rightAltKey.isPressed;
-        if (!alt || !kb.oKey.wasPressedThisFrame) return;
-        if (IsPlaying || GameProgress.IsEnded || GameMenuManager.MenuOpen || PlayerCaughtSequence.IsRunning) return;
-        if (ExitCutsceneController.IsPlaying || Monster2ReleaseSequence.IsPlaying) return;
-
-        DebugOpenTutorialDoor();
-    }
-
-    /// <summary>[테스트 전용 — Editor / Development Build 전용] Alt+O: 비콘을 스킵하고 첫 방 문을 즉시 열어둔다 (다가가면 동일한 인트로 컷신 재생).</summary>
-    public void DebugOpenTutorialDoor()
-    {
-        ResolveReferences();
-        SkillCheckManager.CancelActive();
-        BeaconPipeQte.CancelActive();
-
-        string notifyMsg = "DOOR UNLOCKED";
-        foreach (var b in FindObjectsByType<Beacon>(FindObjectsSortMode.None))
+        if (IsPlaying) return false;
+        if (!played)
         {
-            if (b != null && b.isTutorial)
-            {
-                b.DebugComplete();
-                if (tutorialDoor == null) tutorialDoor = b.unlockDoor;
-                if (!string.IsNullOrEmpty(b.unlockedMessage)) notifyMsg = b.unlockedMessage;
-                break;
-            }
+            played = true;
+            CleanupEatingGoreFX();
+            ActivateMonsterAI(false);
         }
-
-        if (tutorialDoor != null)
-        {
-            if (tutorialDoor.IsLocked) tutorialDoor.Unlock();
-            tutorialDoor.Open();
-        }
-
-        // 몬스터는 식사 인트로 대기 상태를 유지해 문 쪽으로 걸어가면 비콘 완료 후 연 것과 100% 동일하게 컷신이 이어진다
-        var pi = FindFirstObjectByType<PlayerInteraction>();
-        if (pi != null) pi.Notify(notifyMsg, 1.5f);
-        Debug.Log("[TutorialIntro] Alt+O debug: tutorial beacon completed & door opened; cutscene armed for doorway entry.");
+        return true;
     }
 #endif
 

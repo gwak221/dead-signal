@@ -118,28 +118,18 @@ public class Monster2ReleaseSequence : MonoBehaviour
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     // [테스트 전용 — Editor / Development Build 에서만 컴파일. Release Build 에는 코드 자체가 없다]
-    // F11: 활성 비콘 수를 정확히 releaseAtBeaconCount(=2) 로 만든다. 부족한 만큼만 Beacon.DebugComplete(= 실제 완료와 같은 진행 상태 갱신)로 처리하므로
-    //      GameProgress.Changed → 정상 경로로 Monster 2 등장 컷씬이 한 번만 시작된다. 이미 2개 이상이면 아무 것도 하지 않는다(중복 진행도/컷씬 없음).
-    void Update()
+    /// <summary>DevShortcuts(F7) 소환: 아직 잠겨 있으면 컷씬 없이 해제한다 (이후 비콘 2개 컷씬은 재생하지 않음). 컷씬 중이면 false.</summary>
+    public bool DebugReleaseForSummon()
     {
-        var kb = UnityEngine.InputSystem.Keyboard.current;
-        if (kb == null || !kb.f11Key.wasPressedThisFrame) return;
-        if (played || IsPlaying || GameProgress.IsEnded || GameMenuManager.MenuOpen) return;
-        if (SkillCheckManager.Instance != null && SkillCheckManager.Instance.IsActive) return;
-        if (BeaconPipeQte.IsOpen) return;
-        int need = releaseAtBeaconCount - GameProgress.ActiveBeacons;
-        if (need <= 0) { Debug.Log("[Monster2] F11: 이미 활성 비콘 " + GameProgress.ActiveBeacons + "개 - 추가 처리 없음"); return; }
-        int done = 0;
-        foreach (var b in FindObjectsByType<Beacon>(FindObjectsSortMode.None))
+        if (IsPlaying) return false;
+        if (!IsReleased)
         {
-            if (done >= need) break;
-            if (b.isTutorial) continue;
-            if (b.DebugComplete()) done++;
+            played = true;
+            ReleaseNow();
         }
-        Debug.Log("[Monster2] F11 debug: completed " + done + " beacon(s) -> " + GameProgress.ActiveBeacons + "/" + GameProgress.RequiredBeacons);
+        return true;
     }
 #endif
-
 
     void OnProgress()
     {

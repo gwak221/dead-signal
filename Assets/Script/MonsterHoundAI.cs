@@ -145,11 +145,23 @@ public class MonsterHoundAI : MonoBehaviour
     /// <summary>seconds 동안 시야와 상관없이 플레이어의 현재 위치를 추적한다 (속도/돌진 규칙은 그대로). 은신/포획/재배치 시 해제.</summary>
     public void ForceAggro(float seconds)
     {
-        if (PlayerHide.IsPlayerHiding || PlayerCaughtSequence.IsRunning) return;
+        if (PlayerHide.IsPlayerHiding || PlayerCaughtSequence.IsRunning || GhostState.Active) return;
         forcedUntil = Time.time + seconds;
     }
 
     public void ClearForcedAggro() { forcedUntil = 0f; }
+
+    /// <summary>플레이어를 완전히 놓친다 (유령 모드): 강제 어그로/캐비넷 추적/돌진/추격을 해제하고 순찰로 복귀.</summary>
+    public void ForgetPlayer()
+    {
+        bool engaged = hasSpottedPlayer || state == HoundState.ChargePrep || state == HoundState.Charge || state == HoundState.AcceleratedChase;
+        forcedUntil = 0f;
+        CancelHunt();
+        hasLastKnownPos = false;
+        if (!engaged) return;
+        hasSpottedPlayer = false;
+        if (state != HoundState.Attack) EnterPatrol(pickNewPoint: true);
+    }
 
     private bool HuntingCurrent => huntSpot != null && PlayerHide.IsPlayerHiding && PlayerHide.Instance != null && PlayerHide.Instance.CurrentSpot == huntSpot;
 
@@ -159,14 +171,14 @@ public class MonsterHoundAI : MonoBehaviour
     public bool SeesPlayerForHide()
     {
         if (!isActiveAndEnabled || agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
-        if (attackStopTimer > 0f || state == HoundState.Attack || PlayerCaughtSequence.IsRunning) return false;
+        if (attackStopTimer > 0f || state == HoundState.Attack || PlayerCaughtSequence.IsRunning || GhostState.Active) return false;
         return IsPlayerInSight(allowHiddenIfAlerted: false);
     }
 
     /// <summary>플레이어가 숨는 모습을 봤다: 그 캐비넷으로 가서 문을 열고 포획한다.</summary>
     public void BeginHideHunt(HideSpot spot)
     {
-        if (spot == null || state == HoundState.Attack) return;
+        if (spot == null || state == HoundState.Attack || GhostState.Active) return;
         huntSpot = spot;
         huntOpening = false;
         huntDoorsOpened = false;
@@ -330,6 +342,8 @@ public class MonsterHoundAI : MonoBehaviour
         }
 
         if (target == null || agent == null || !agent.enabled || !agent.isOnNavMesh) return;
+
+        if (GhostState.Active) ForgetPlayer();   // 유령 모드(스텔스)는 강제 어그로보다 우선
 
         // 은신 공통 규칙(Monster 1 과 동일): 플레이어가 캐비넷에 숨으면 발각 상태를 즉시 해제하고 순찰로 복귀.
         // (원본 Hound 의 '발각 후 숨어도 추적 유지'보다 DEAD SIGNAL 공통 은신 규칙을 우선)
@@ -852,7 +866,7 @@ public class MonsterHoundAI : MonoBehaviour
 
     private bool IsPlayerHitAlongSegment(Vector3 segStart, Vector3 segEnd, float hitRadius)
     {
-        if (target == null) return false;
+        if (target == null || GhostState.Active) return false;
         if (PlayerHide.IsPlayerHiding) return false;   // 숨은 플레이어는 캐비넷을 관통해 공격하지 않음
 
         float dPlayer = DistancePointToSegmentXZ(target.position, segStart, segEnd);
@@ -873,7 +887,7 @@ public class MonsterHoundAI : MonoBehaviour
 
     private bool CanReachAndAttackPlayer(float range)
     {
-        if (target == null) return false;
+        if (target == null || GhostState.Active) return false;
         if (PlayerHide.IsPlayerHiding) return false;   // 숨은 플레이어는 공격 대상 아님 (Monster 1 과 동일)
 
         if (HorizontalDistance(transform.position, target.position) <= range)
@@ -896,7 +910,7 @@ public class MonsterHoundAI : MonoBehaviour
 
     private bool IsPlayerInSight(bool allowHiddenIfAlerted)
     {
-        if (target == null) return false;
+        if (target == null || GhostState.Active) return false;
 
         // 발각 전에 미리 캐비넷에 숨어있다면 안전
         if (PlayerHide.IsPlayerHiding && !(allowHiddenIfAlerted && hasSpottedPlayer))

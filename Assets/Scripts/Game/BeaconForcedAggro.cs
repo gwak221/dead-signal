@@ -24,8 +24,19 @@ public class BeaconForcedAggro : MonoBehaviour
         instance = go.AddComponent<BeaconForcedAggro>();
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    /// <summary>개발용 비콘 완료(F1~F5, Beacon.DebugComplete) 중에는 true: 그 활성화는 강제 어그로를 예약하지 않는다.</summary>
+    public static bool IgnoreActivation { get; set; }
+#endif
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => instance = null;
+    static void ResetStatics()
+    {
+        instance = null;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        IgnoreActivation = false;
+#endif
+    }
 
     void OnEnable()
     {
@@ -51,6 +62,9 @@ public class BeaconForcedAggro : MonoBehaviour
         int count = GameProgress.ActiveBeacons;
         if (count <= lastCount) { lastCount = Mathf.Min(lastCount, count); return; }
         lastCount = count;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (IgnoreActivation) return;   // 개수만 따라가고 예약하지 않는다 (앞선 일반 활성화의 예약은 그대로)
+#endif
         pending = true;
     }
 

@@ -40,9 +40,6 @@ public class SkillCheckManager : MonoBehaviour
     public UnityEvent OnSuccess;
     public UnityEvent OnFail;
 
-    [Header("Debug (실제 게임에서는 꺼둔다)")]
-    public bool debugKeyT = false;
-
     float currentAngle;
     float zoneStartAngle;
     bool isActive;
@@ -131,13 +128,7 @@ public class SkillCheckManager : MonoBehaviour
     {
         var kb = Keyboard.current;
 
-        if (!isActive)
-        {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (debugKeyT && kb != null && kb.tKey.wasPressedThisFrame) TriggerSkillCheck();
-#endif
-            return;
-        }
+        if (!isActive) return;
 
         currentAngle += rotationSpeed * Time.deltaTime;
         if (currentAngle >= 360f) currentAngle -= 360f;

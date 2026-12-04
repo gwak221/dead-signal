@@ -1,7 +1,4 @@
 using UnityEngine;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-using UnityEngine.InputSystem;
-#endif
 
 /// <summary>
 /// control_panel_00X 비콘. 배터리를 가지고 E → QTE → 성공 시에만 배터리를 삽입구에 고정하고 활성화.
@@ -153,18 +150,9 @@ public class Beacon : MonoBehaviour, IInteractable
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     /// <summary>
-    /// [테스트 전용 — Editor / Development Build 에서만 컴파일] F9 디버그 완료.
-    /// 배터리/QTE 없이, ActivateWithBattery 와 같은 진행 상태 갱신(IsActivated, 상태등, GameProgress, EscapeWall 표시등)만 수행한다.
+    /// [테스트 전용 — Editor / Development Build 에서만 컴파일] DevShortcuts(F1~F5) 디버그 완료.
+    /// 배터리/QTE 없이, ActivateWithBattery 와 같은 진행 상태 갱신(IsActivated, 상태등, 활성화 이벤트, GameProgress, EscapeWall 표시등)만 수행한다.
     /// </summary>
-    void Update()
-    {
-        // [개발용] F5: 튜토리얼 비콘 즉시 클리어 (문 잠금 해제/NavMesh 차단 해제 포함, 메인 비콘 수/강제 어그로 영향 없음). 이미 완료됐으면 무시.
-        if (!isTutorial || IsActivated) return;
-        var kb = Keyboard.current;
-        if (kb == null || !kb.f5Key.wasPressedThisFrame || GameMenuManager.MenuOpen || GameProgress.IsEnded) return;
-        if (DebugComplete()) Debug.Log("[Beacon] F5: tutorial beacon skipped (debug)");
-    }
-
     public bool DebugComplete()
     {
         if (IsActivated) return false;
@@ -172,9 +160,12 @@ public class Beacon : MonoBehaviour, IInteractable
         IsActivated = true;
         qteRunning = false;
         ApplyVisual();
+        AnyActivated?.Invoke(this);          // 비상등/비콘 사운드 연동
         UnlockLinkedDoor();
-        if (isTutorial) { AnyActivated?.Invoke(this); return true; }   // 튜토리얼 비콘은 진행도/EscapeWall 에 반영하지 않음
-        GameProgress.ReportBeaconActivated();
+        if (isTutorial) return true;         // 튜토리얼 비콘은 진행도/EscapeWall 에 반영하지 않음
+        BeaconForcedAggro.IgnoreActivation = true;     // 개발용 완료는 강제 어그로 없음 (진행도/컷씬 이벤트는 그대로)
+        try { GameProgress.ReportBeaconActivated(); }
+        finally { BeaconForcedAggro.IgnoreActivation = false; }
         if (escapeWall == null) escapeWall = FindFirstObjectByType<EscapeDoorController>();
         if (escapeWall != null) escapeWall.ActivateNext();
         return true;
