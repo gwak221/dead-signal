@@ -33036,37 +33036,6 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1851747492}
   m_SourcePrefab: {fileID: 100100000, guid: c7fc5037b9eb73742a3f8138c9178f55, type: 3}
---- !u!1 &299645864 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-  m_PrefabInstance: {fileID: 757244147}
-  m_PrefabAsset: {fileID: 0}
---- !u!4 &299645865 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-  m_PrefabInstance: {fileID: 757244147}
-  m_PrefabAsset: {fileID: 0}
---- !u!65 &299645866
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 299645864}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 0.5800002, y: 0.66000015, z: 1.4400003}
-  m_Center: {x: -0.0000038173794, y: 0.330001, z: -0.7200001}
 --- !u!1001 &299845724
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -42197,37 +42166,6 @@ MonoBehaviour:
     \uBCD1\uC6D0 \uC544\uB798\uC5D0 \uC9C0\uD558 \uC2DC\uC124\uC744 \uC9C0\uC5C8\uB2E4."
   prompt: '[E] TAKE'
   pickupSound: item_docu
---- !u!1 &378012794
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 378012795}
-  m_Layer: 0
-  m_Name: GameObject
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &378012795
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 378012794}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 299645865}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &378021234
 GameObject:
   m_ObjectHideFlags: 0
@@ -86657,69 +86595,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.024000015, y: 0.0017455453, z: 0.027508147}
   m_Center: {x: 0.012000008, y: 0.000012756894, z: -0.012245933}
---- !u!1001 &757244147
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 4340559236336547348}
-    m_Modifications:
-    - target: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: -271611
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: -432887
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 319795
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 0.37831426
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0.42743114
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: -0.7789431
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: -0.2596703
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: -4.654
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: -125.508
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: -59.907
-      objectReference: {fileID: 0}
-    - target: {fileID: 919132149155446097, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      propertyPath: m_Name
-      value: ecg (1)
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects:
-    - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 378012795}
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 299645866}
-  m_SourcePrefab: {fileID: 100100000, guid: 0931ed8c529282244bec54d37ba9bc00, type: 3}
 --- !u!1 &757400883 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 8b4d6f15e638c8a46b9abfe0cb6cbb87, type: 3}
@@ -367858,10 +367733,7 @@ PrefabInstance:
       insertIndex: 65
       addedObject: {fileID: 690899397}
     - targetCorrespondingSourceObject: {fileID: 689311455330884571, guid: f38f8b09989c5d94c80da14791aafecf, type: 3}
-      insertIndex: 71
-      addedObject: {fileID: 299645865}
-    - targetCorrespondingSourceObject: {fileID: 689311455330884571, guid: f38f8b09989c5d94c80da14791aafecf, type: 3}
-      insertIndex: 81
+      insertIndex: 80
       addedObject: {fileID: 597468267}
     - targetCorrespondingSourceObject: {fileID: 689311455330884571, guid: f38f8b09989c5d94c80da14791aafecf, type: 3}
       insertIndex: -1
