@@ -116,6 +116,8 @@ public class TutorialMonsterIntroSequence : MonoBehaviour
     public string doorLockedSound = "door_locked";
     public string monsterHearSound = "en1_hear";
     public string spotRoarSound = "en1_spot";
+    [Tooltip("컷씬 포효음 볼륨 배율 (0~1). 컷씬 카메라가 Monster_1 에 바짝 붙어 있어 인게임보다 크게 들리므로 여기서만 줄인다. en1_spot 의 기본 볼륨(인게임 발견음)은 그대로.")]
+    [Range(0f, 1f)] public float spotRoarVolume = 0.45f;
     public string walkStepSound = "plr_step_walk";
     public float discoveryHeartAdd = 8f;
     public float lockedDoorHeartAdd = 8f;
@@ -844,7 +846,7 @@ public class TutorialMonsterIntroSequence : MonoBehaviour
         strobeUntil = Time.time + lightStrobeDuration;
 
         if (!string.IsNullOrEmpty(spotRoarSound))
-            AudioManager.PlayExclusive(spotRoarSound, monster.transform);
+            AudioManager.PlayExclusive(spotRoarSound, monster.transform).SetVolume(spotRoarVolume);
         if (monsterVoice != null)
             monsterVoice.MarkSpotPlayed();
         if (HeartRateController.Instance != null && spotHeartAdd > 0f)
