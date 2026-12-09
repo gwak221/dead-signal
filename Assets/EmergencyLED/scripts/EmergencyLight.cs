@@ -60,6 +60,16 @@ public class EmergencyLight : MonoBehaviour
     readonly List<float> baseIntensities = new List<float>();
     bool shutdownStarted;   // 연출이 두 번 돌지 않게
 
+    /// <summary>
+    /// 방 조명/발광을 영구히 붙잡는다 (BlackoutLock). 비콘 방 암전은 다시 켜지지 않으므로 Release 하지 않는다.
+    /// → 추격 암전(ChaseBlackoutZone)이 복구되거나 자동으로 켜져도 이 방 조명은 꺼진 채로 남는다.
+    /// </summary>
+    void HoldRoom()
+    {
+        foreach (Light l in roomLights) BlackoutLock.Hold(this, l);
+        foreach (Renderer r in roomEmissives) BlackoutLock.Hold(this, r);
+    }
+
     void OnEnable()
     {
         Beacon.AnyActivated += HandleBeaconActivated;
@@ -113,6 +123,7 @@ public class EmergencyLight : MonoBehaviour
         for (int i = 0; i < roomLights.Count; i++)
         {
             if (roomLights[i] == null) continue;
+            if (BlackoutLock.HeldByOther(this, roomLights[i])) continue;   // 추격 암전으로 이미 꺼진 조명은 깜빡이지 않는다
             roomLights[i].intensity = baseIntensities[i] * multiplier + add;
         }
     }
@@ -129,6 +140,8 @@ public class EmergencyLight : MonoBehaviour
             ApplyColor(activeColor);
             yield break;
         }
+
+        HoldRoom();   // 지금부터 이 방 조명은 비상등 몫 (영구 소등)
 
         // 2) 지지직: 짧은 간격으로 밝기를 무작위로 튀게 한다 (가끔은 거의 꺼짐)
         float t = 0f;
@@ -161,6 +174,7 @@ public class EmergencyLight : MonoBehaviour
 
     void TurnOffRoomLights()
     {
+        HoldRoom();
         foreach (Light l in roomLights)
             if (l != null) l.enabled = false;
         SetEmissivesLit(false);
@@ -237,6 +251,7 @@ public class EmergencyLight : MonoBehaviour
         for (int i = 0; i < roomEmissives.Count; i++)
         {
             if (roomEmissives[i] == null) continue;
+            if (lit && BlackoutLock.HeldByOther(this, roomEmissives[i])) continue;   // 추격 암전으로 꺼진 건 켜지 않는다
             roomEmissives[i].sharedMaterials = lit ? emissiveOnMats[i] : emissiveOffMats[i];
         }
     }

@@ -11,6 +11,7 @@ using UnityEngine;
 /// 사용법: 빈 오브젝트에 이 컴포넌트를 붙이면 BoxCollider(Trigger)가 같이 붙는다.
 ///  - BoxCollider 크기 = 플레이어가 밟으면 발동하는 영역 (초록 상자)
 ///  - Blackout Boxes = 불이 꺼질 영역들 (노란 상자, 이 오브젝트 기준 로컬, 여러 개 가능)
+///  - 노란 상자 안에 있는, BlackoutBreaker 가 붙은 elec_panel 은 이 오브젝트를 Zone Objects 에 자동으로 넣는다.
 /// </summary>
 [RequireComponent(typeof(BoxCollider))]
 public class ChaseBlackoutZone : MonoBehaviour
@@ -33,7 +34,7 @@ public class ChaseBlackoutZone : MonoBehaviour
 
     [Header("자동 복구")]
     [Tooltip("발동 후 이 시간(초)이 지나면 전기 패널을 쓰지 않아도 다시 켜진다. 0 이면 패널로만 복구")]
-    [Min(0f)] public float restoreAfterSeconds = 30f;
+    [Min(0f)] public float restoreAfterSeconds = 180f;
 
     [Header("꺼질 때: 깜빡임 → 서서히 소등")]
     public float offFlickerDuration = 0.8f;
@@ -60,13 +61,16 @@ public class ChaseBlackoutZone : MonoBehaviour
     bool restoreRequested;  // 전기 패널에서 F 를 눌렀다
 
     /// <summary>암전 중(복구 대기)인가. 전기 패널 프롬프트 표시용.</summary>
-    public bool IsDark => dark && !restoreRequested;
+    public bool IsDark => dark && !restoreRequested && !GameProgress.EscapeUnlocked;
 
     /// <summary>전기 패널에서 호출: 꺼지는 중이면 다 꺼진 뒤 바로 다시 켠다.</summary>
     public void RequestRestore()
     {
-        if (dark) restoreRequested = true;
+        if (IsDark) restoreRequested = true;
     }
+
+    // 노란 상자를 고치면 범위 안 패널(BlackoutBreaker)이 이 구역을 다시 찾게 한다
+    void OnValidate() => BlackoutBreaker.RefreshAllInEditor();
 
     void Reset()
     {
@@ -96,6 +100,8 @@ public class ChaseBlackoutZone : MonoBehaviour
     IEnumerator Run(Transform player)
     {
         Collect(player);
+        foreach (Light l in lights) BlackoutLock.Hold(this, l);
+        foreach (Renderer r in emissives) BlackoutLock.Hold(this, r);
         float start = Time.time;
 
         // 1) 깜빡임 → 서서히 소등
@@ -112,7 +118,9 @@ public class ChaseBlackoutZone : MonoBehaviour
         // 마지막 비콘 이후에는 탈출 연출이 맵 전체를 끄므로 다시 켜지 않는다
         if (GameProgress.EscapeUnlocked || GameProgress.IsEnded) yield break;
 
-        // 3) 깜빡임 → 확 점등
+        // 3) 깜빡임 → 확 점등. 내 몫은 놓는다 → 비콘 방 암전이 잡고 있는 조명은 꺼진 채로 남는다
+        foreach (Light l in lights) BlackoutLock.Release(this, l);
+        foreach (Renderer r in emissives) BlackoutLock.Release(this, r);
         yield return FlickerOn();
     }
 
@@ -145,7 +153,8 @@ public class ChaseBlackoutZone : MonoBehaviour
 
     IEnumerator FlickerOn()
     {
-        foreach (Light l in lights) if (l != null) l.enabled = true;
+        foreach (Light l in lights)
+            if (l != null && !BlackoutLock.HeldByOther(this, l)) l.enabled = true;
         SetLevel(0f);
 
         float t = 0f;
@@ -166,7 +175,8 @@ public class ChaseBlackoutZone : MonoBehaviour
     void SetLevel(float k)
     {
         for (int i = 0; i < lights.Count; i++)
-            if (lights[i] != null) lights[i].intensity = baseIntensities[i] * k;
+            if (lights[i] != null && !BlackoutLock.HeldByOther(this, lights[i]))
+                lights[i].intensity = baseIntensities[i] * k;
         SetEmissivesLit(k > emissiveOffAt);
     }
 
@@ -179,6 +189,7 @@ public class ChaseBlackoutZone : MonoBehaviour
         foreach (Light l in FindObjectsByType<Light>(FindObjectsSortMode.None))
         {
             if (!l.enabled || l.type == LightType.Directional) continue;
+            if (BlackoutLock.HeldByOther(this, l)) continue;                 // 비콘 방 암전이 끄는 중/끈 조명
             if (l.transform.IsChildOf(player)) continue;                    // 플레이어 손전등
             if (l.GetComponentInParent<Rigidbody>() != null) continue;      // 바닥에 놓인 아이템 빛
             if (l.GetComponentInParent<EmergencyLight>() != null) continue; // 비상등 LED
@@ -199,6 +210,7 @@ public class ChaseBlackoutZone : MonoBehaviour
             if (r.GetComponentInParent<Beacon>() != null) continue;
             if (r.GetComponentInParent<Rigidbody>() != null) continue;
             if (ShouldKeepLit(r.name)) continue;
+            if (BlackoutLock.HeldByOther(this, r)) continue;
             if (!IsInBlackout(r.transform.position)) continue;
 
             Material[] on = r.sharedMaterials;
@@ -230,7 +242,8 @@ public class ChaseBlackoutZone : MonoBehaviour
         if (lit == emissivesLit) return;
         emissivesLit = lit;
         for (int i = 0; i < emissives.Count; i++)
-            if (emissives[i] != null) emissives[i].sharedMaterials = lit ? emissiveOnMats[i] : emissiveOffMats[i];
+            if (emissives[i] != null && !(lit && BlackoutLock.HeldByOther(this, emissives[i])))
+                emissives[i].sharedMaterials = lit ? emissiveOnMats[i] : emissiveOffMats[i];
     }
 
     public bool IsInBlackout(Vector3 worldPos)

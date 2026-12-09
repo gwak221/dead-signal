@@ -1,36 +1,37 @@
+using System.Collections.Generic;
 using DeadSignal.Audio;
 using UnityEngine;
 
 /// <summary>
-/// 암전 복구용 전기 패널. elec_panel 프리팹 인스턴스 루트(OpenableFurniture 가 있는 오브젝트)에 붙인다.
+/// 암전 복구용 전기 패널. elec_panel 프리팹 인스턴스 루트(OpenableFurniture 가 있는 오브젝트)에 직접 붙인다.
+///  - 추격 암전(ChaseBlackoutZone)만 복구한다. 비콘 방 암전(EmergencyLight)은 영구 — 복구 대상이 아니다.
+///  - 패널 위치가 ChaseBlackoutZone 의 암전 상자 안에 있으면
+///    그 구역 오브젝트(empty)가 Zone Objects 에 자동으로 들어간다 (에디터에서 바로, Play 시작 때 한 번 더).
+///  - 자동으로 넣기만 하고 빼지는 않는다. 패널을 구역 밖으로 옮겼으면 목록에서 직접 지운다.
 ///  - 장식용(DecorativeOpenable) 표시를 떼어 E 로 문을 열 수 있게 만든다.
 ///  - 패널 안쪽에 F 판정용 스위치(Trigger)를 만든다. 문이 열려 있고 연결된 구역이 암전 중일 때만
-///    "[F] RESTORE POWER" 가 뜨고, F 를 누르면 구역의 불이 깜빡이다 확 켜진다.
+///    "[F] RESTORE POWER" 가 뜨고, F 를 누르면 지금 꺼져 있는 구역만 깜빡이다 확 켜진다.
+///    (비콘 방 암전과 겹친 조명은 BlackoutLock 규칙에 따라 꺼진 채로 남는다)
+///  - 모든 비콘이 켜진 뒤(GameProgress.EscapeUnlocked)에는 어떤 암전도 복구하지 못한다.
 /// </summary>
 [DisallowMultipleComponent]
 public class BlackoutBreaker : MonoBehaviour
 {
-    [Tooltip("이 패널로 복구할 ChaseBlackoutZone 오브젝트(empty)를 끌어다 넣는다. 여기 넣은 것(과 그 자식에 있는 구역)만 복구한다. " +
-             "여러 구역을 묶은 부모 empty 를 넣어도 된다.")]
+    [Tooltip("직접 연결할 추격 암전 오브젝트(ChaseBlackoutZone). 자식에 있는 것도 포함. " +
+             "패널이 암전 범위 안에 있으면 그 구역이 자동으로 들어간다.")]
     public GameObject[] zoneObjects;
-
-    [Header("디버그 (Play 중 확인용)")]
-    [Tooltip("zoneObjects 에서 자동으로 찾은 복구 대상 구역")]
-    [SerializeField] ChaseBlackoutZone[] zones;
     public string prompt = "[F] RESTORE POWER";
     [Tooltip("F 를 눌렀을 때 소리 (AudioManager 이름, 비우면 없음)")]
     public string switchSound = "ui_click";
     [Tooltip("스위치 판정 상자 크기 (패널 몸체 크기 대비 비율)")]
     [Range(0.2f, 1f)] public float switchScale = 0.6f;
 
+    [Header("디버그 (Play 중 확인용)")]
+    [Tooltip("이 패널이 복구하는 암전 (직접 연결 + 자동 연결)")]
+    [SerializeField] List<ChaseBlackoutZone> zones = new List<ChaseBlackoutZone>();
+
     OpenablePart[] doors;
     Collider switchCollider;
-
-    // 암전 중이고 문이 열렸을 때만 판정을 켠다 → 평소에는 패널 안쪽을 조준해도 문 닫기(E)를 가리지 않는다
-    void Update()
-    {
-        if (switchCollider != null) switchCollider.enabled = IsDoorOpen() && AnyDark();
-    }
 
     void Awake()
     {
@@ -38,32 +39,94 @@ public class BlackoutBreaker : MonoBehaviour
         if (deco != null) Destroy(deco);
 
         doors = GetComponentsInChildren<OpenablePart>(true);
-        CollectZones();
-
+        AutoFillZoneObjects();   // 에디터에서 못 채운 경우(패널/구역을 옮긴 뒤 등) 대비
+        CollectZoneObjects();
         CreateSwitch();
     }
 
-    /// <summary>zoneObjects 에 넣은 오브젝트(와 자식)의 ChaseBlackoutZone 만 모은다. 중복은 한 번만.</summary>
-    void CollectZones()
+    // 에디터에서 컴포넌트를 붙이거나 값을 바꾸면 범위 안 구역을 채우고 디버그 목록에 반영
+    void OnValidate() => RefreshInEditor();
+
+    [ContextMenu("암전 구역 다시 찾기")]
+    void RefreshNow() => RefreshInEditor();
+
+    // 암전 중이고 문이 열렸을 때만 판정을 켠다 → 평소에는 패널 안쪽을 조준해도 문 닫기(E)를 가리지 않는다
+    void Update()
     {
-        CollectZonesQuiet();
-        if (zones.Length == 0)
-            Debug.LogWarning($"[BlackoutBreaker] {name}: 복구할 ChaseBlackoutZone 이 없습니다. Zone Objects 에 구역 오브젝트를 넣으세요.", this);
+        if (switchCollider != null) switchCollider.enabled = IsDoorOpen() && AnyDark();
     }
 
-    // 에디터에서 넣자마자 디버그 목록에 반영 (잘못 넣은 오브젝트 확인용)
-    void OnValidate() => CollectZonesQuiet();
-
-    void CollectZonesQuiet()
+    void CollectZoneObjects()
     {
-        var list = new System.Collections.Generic.List<ChaseBlackoutZone>();
-        if (zoneObjects != null)
-            foreach (var go in zoneObjects)
-                if (go != null)
-                    foreach (var z in go.GetComponentsInChildren<ChaseBlackoutZone>(true))
-                        if (!list.Contains(z)) list.Add(z);
-        zones = list.ToArray();
+        zones.Clear();
+        if (zoneObjects == null) return;
+        foreach (var go in zoneObjects)
+            if (go != null)
+                foreach (var z in go.GetComponentsInChildren<ChaseBlackoutZone>(true))
+                    if (!zones.Contains(z)) zones.Add(z);
     }
+
+    // ───────────────────────── 자동 연결 ─────────────────────────
+
+    /// <summary>
+    /// 이 패널 위치를 암전 상자에 포함하는 ChaseBlackoutZone 의 오브젝트를 zoneObjects 에 추가한다.
+    /// 이미 있으면 건너뛴다. 추가한 게 있으면 true.
+    /// </summary>
+    bool AutoFillZoneObjects()
+    {
+        if (!gameObject.scene.IsValid()) return false;   // 프리팹 에셋 자체는 제외
+
+        var list = new List<GameObject>();
+        if (zoneObjects != null) list.AddRange(zoneObjects);
+        bool changed = false;
+        Vector3 pos = transform.position;
+
+        foreach (var z in FindObjectsByType<ChaseBlackoutZone>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (z.gameObject.scene == gameObject.scene && z.IsInBlackout(pos) && !list.Contains(z.gameObject))
+            { list.Add(z.gameObject); changed = true; }
+
+        if (changed) zoneObjects = list.ToArray();
+        return changed;
+    }
+
+    /// <summary>에디터 전용: 씬의 모든 패널이 범위 안 구역을 다시 찾는다. 구역 쪽 범위가 바뀌었을 때 호출.</summary>
+    public static void RefreshAllInEditor()
+    {
+#if UNITY_EDITOR
+        if (Application.isPlaying) return;
+        // OnValidate 안에서 바로 찾으면 씬 로딩 중이라 일부가 안 잡힐 수 있어 한 프레임 미룬다
+        UnityEditor.EditorApplication.delayCall += () =>
+        {
+            foreach (var b in FindObjectsByType<BlackoutBreaker>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                b.RefreshNowInEditor();
+        };
+#endif
+    }
+
+    void RefreshInEditor()
+    {
+#if UNITY_EDITOR
+        if (Application.isPlaying) return;
+        UnityEditor.EditorApplication.delayCall += RefreshNowInEditor;
+#endif
+    }
+
+    void RefreshNowInEditor()
+    {
+#if UNITY_EDITOR
+        if (this == null || Application.isPlaying) return;   // 그 사이 삭제됐거나 Play 시작
+        if (!gameObject.scene.IsValid()) return;
+        UnityEditor.Undo.RecordObject(this, "Auto Fill Blackout Zones");
+        if (AutoFillZoneObjects())
+        {
+            UnityEditor.EditorUtility.SetDirty(this);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+        }
+        CollectZoneObjects();
+#endif
+    }
+
+    // ───────────────────────── 스위치 ─────────────────────────
 
     void CreateSwitch()
     {
@@ -105,7 +168,7 @@ public class BlackoutBreaker : MonoBehaviour
 
     internal bool AnyDark()
     {
-        if (zones == null) return false;
+        if (GameProgress.EscapeUnlocked) return false;   // 모든 비콘 활성 후 전체 암전은 복구 불가
         foreach (var z in zones) if (z != null && z.IsDark) return true;
         return false;
     }
@@ -115,7 +178,7 @@ public class BlackoutBreaker : MonoBehaviour
     internal void Use()
     {
         if (!IsDoorOpen() || !AnyDark()) return;
-        foreach (var z in zones) if (z != null) z.RequestRestore();   // 내 구역만 (다른 패널 구역은 그대로)
+        foreach (var z in zones) if (z != null && z.IsDark) z.RequestRestore();   // 지금 꺼져 있는 구역만
         if (!string.IsNullOrEmpty(switchSound)) AudioManager.Play(switchSound, transform.position);
     }
 }
