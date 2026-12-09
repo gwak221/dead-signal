@@ -30,10 +30,6 @@ public class DocumentInspect : MonoBehaviour, IInteractable
     [Tooltip("화면 하단에 그대로 출력할 글 (줄바꿈 그대로 표시)")]
     [TextArea(4, 15)] public string text = "";
 
-    [Header("로그북")]
-    [Tooltip("일시정지 메뉴 로그북에 표시될 항목 이름. 비우면 로그북에 추가되지 않고 기존 자막 모드로 동작")]
-    public string logTitle = "";
-
     [Header("연출")]
     [Tooltip("열 때 재생할 사운드 (AudioManager 이름). 비우면 없음")]
     public string openSound = "item_docu";
@@ -58,12 +54,6 @@ public class DocumentInspect : MonoBehaviour, IInteractable
 
     void Awake() => EnsureCollider(gameObject);
 
-    void Start()
-    {
-        if (!string.IsNullOrEmpty(logTitle))
-            DocumentLogbook.Register(logTitle, text);
-    }
-
 #if UNITY_EDITOR
     // 인스펙터에서 이미지를 넣으면 모드를 Image 로 자동 전환
     void OnValidate()
@@ -84,15 +74,6 @@ public class DocumentInspect : MonoBehaviour, IInteractable
         // 이미지가 들어 있으면 mode 가 Text 로 남아 있어도 이미지로 띄운다 (기본값이 Text 라 바꾸는 걸 놓치기 쉬움)
         if (mode == ContentMode.Text && image == null)
         {
-            if (!string.IsNullOrEmpty(logTitle))
-            {
-                // 로그북 획득: 잠금 해제 + 오브젝트 비활성화 + 하단 알림
-                DocumentLogbook.SetAcquired(logTitle);
-                DocumentSubtitleUI.Show(this, logTitle + " 획득");
-                if (!string.IsNullOrEmpty(openSound)) AudioManager.Play(openSound);
-                gameObject.SetActive(false);
-                return;
-            }
             // 자막: 조작을 막지 않는다. 에임이 이 서류에 있는 동안 유지 (LateUpdate 의 UpdateTextHold)
             DocumentSubtitleUI.Show(this, text);
             textReader = player;

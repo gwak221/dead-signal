@@ -4,13 +4,14 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// 런타임 로그북. DocumentInspect 가 Start 에서 Register 로 항목을 등록하고,
+/// 런타임 로그북. StoryBook 이 Start 에서 Register 로 항목을 등록하고,
 /// 획득 시 SetAcquired 로 잠금이 해제된다. 씬 재로드 시 초기화.
 /// </summary>
 public static class DocumentLogbook
 {
     struct Entry
     {
+        public Object owner;   // 등록한 오브젝트 — 이름이 같은 항목도 따로 구분
         public string title;
         public string text;
         public bool   acquired;
@@ -45,24 +46,26 @@ public static class DocumentLogbook
 
     // ───────── 등록 / 획득 ─────────
 
-    /// <summary>DocumentInspect.Start 에서 호출 — 잠금 상태로 목록에 추가.</summary>
-    public static void Register(string title, string text)
+    /// <summary>StoryBook.Start 에서 호출 — 잠금 상태로 목록에 추가.</summary>
+    public static void Register(Object owner, string title, string text)
     {
-        if (string.IsNullOrEmpty(title)) return;
+        if (owner == null) return;
+        // 씬 재로드로 파괴된 이전 오브젝트의 항목 제거 (재시작 시 처음 상태로)
+        entries.RemoveAll(e => e.owner == null);
         // 중복 등록 방지
         for (int i = 0; i < entries.Count; i++)
-            if (entries[i].title == title) return;
+            if (entries[i].owner == owner) return;
 
-        entries.Add(new Entry { title = title, text = text, acquired = false });
+        entries.Add(new Entry { owner = owner, title = title, text = text, acquired = false });
         RefreshList();
     }
 
-    /// <summary>DocumentInspect.Interact 에서 호출 — 해당 항목 잠금 해제.</summary>
-    public static void SetAcquired(string title)
+    /// <summary>StoryBook.Interact 에서 호출 — 해당 항목 잠금 해제.</summary>
+    public static void SetAcquired(Object owner)
     {
         for (int i = 0; i < entries.Count; i++)
         {
-            if (entries[i].title != title) continue;
+            if (entries[i].owner != owner) continue;
             var e = entries[i];
             e.acquired = true;
             entries[i] = e;
@@ -76,9 +79,42 @@ public static class DocumentLogbook
     public static void Build(RectTransform entriesRoot, Transform popupParent)
     {
         EnsureFont();
-        listRoot = entriesRoot;
+        listRoot = BuildScroll(entriesRoot);
         BuildPopup(popupParent);
         RefreshList();
+    }
+
+    /// <summary>항목이 많아도 패널 밖으로 넘치지 않게 마우스 휠 스크롤 목록을 만든다. 행이 들어갈 content 를 반환.</summary>
+    static RectTransform BuildScroll(RectTransform area)
+    {
+        var viewGo = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D), typeof(Image));
+        viewGo.transform.SetParent(area, false);
+        var view = (RectTransform)viewGo.transform;
+        view.anchorMin = Vector2.zero;
+        view.anchorMax = Vector2.one;
+        view.offsetMin = view.offsetMax = Vector2.zero;
+        var viewImg = viewGo.GetComponent<Image>();   // 빈 곳에서도 휠이 먹도록 투명 레이캐스트 영역
+        viewImg.sprite = WhiteSprite();
+        viewImg.color  = new Color(1f, 1f, 1f, 0f);
+
+        var contentGo = new GameObject("Content", typeof(RectTransform));
+        contentGo.transform.SetParent(view, false);
+        var content = (RectTransform)contentGo.transform;
+        content.anchorMin = new Vector2(0f, 1f);
+        content.anchorMax = new Vector2(1f, 1f);
+        content.pivot     = new Vector2(0f, 1f);
+        content.anchoredPosition = Vector2.zero;
+        content.sizeDelta = Vector2.zero;
+
+        var scroll = area.gameObject.AddComponent<ScrollRect>();
+        scroll.viewport          = view;
+        scroll.content           = content;
+        scroll.horizontal        = false;
+        scroll.vertical          = true;
+        scroll.movementType      = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 30f;
+        scroll.inertia           = false;
+        return content;
     }
 
     static void BuildPopup(Transform parent)
@@ -130,6 +166,8 @@ public static class DocumentLogbook
 
         for (int i = 0; i < entries.Count; i++)
             MakeRow(listRoot, i);
+
+        listRoot.sizeDelta = new Vector2(0f, entries.Count * 60f);   // 스크롤 범위
     }
 
     static void Open(int index)
