@@ -30676,7 +30676,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 275567870}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.80980736, z: -0, w: 0.5866958}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 107.606, y: 0.033, z: 19.947}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -63874,6 +63874,7 @@ MonoBehaviour:
   image: {fileID: 0}
   caption: 
   text: "\uC720\uD1B5\uAE30\uD55C\uC774 \uD55C\uCC38 \uC9C0\uB09C \uC57D\uC774\uB2E4."
+  logTitle: 
   openSound: item_docu
   fadeSeconds: 0.2
 --- !u!1 &584409479 stripped
@@ -69306,7 +69307,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 625932586}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.33115846, y: 0.44125012, z: -0.02161302, w: 0.83376575}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 107.214, y: -0.14, z: 11.893}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -160423,6 +160424,7 @@ MonoBehaviour:
   text: "\u300A\uC9C4\uB8CC\uC2E4\uC5D0\uC11C \uB9CC\uB09C \uC0AC\uB78C\uB4E4\u300B\n\u300A\uB9C8\uC74C\uC744
     \uB3CC\uBCF4\uB294 \uC2DC\uAC04\u300B\n\u300A\uCC3D\uAC00\uC5D0 \uB193\uC778
     \uC791\uC740 \uD654\uBD84\u300B\n\u300A\uBE44 \uC624\uB294 \uB0A0\uC758 \uB3C4\uC11C\uAD00\u300B"
+  logTitle: 
   openSound: item_docu
   fadeSeconds: 0.2
 --- !u!1 &1414441940
@@ -162062,6 +162064,7 @@ MonoBehaviour:
     \uC870\uC9C1\uACF5\uD559\uACFC \uC778\uCCB4 \uC99D\uAC15\n\u300A\uC778\uCCB4
     \uC870\uC9C1\uC758 \uC7AC\uAD6C\uC131\u300B \u2014 \uC7AC\uC0DD, \uC99D\uAC15,
     \uAE30\uB2A5 \uD1B5\uD569"
+  logTitle: 
   openSound: item_docu
   fadeSeconds: 0.2
 --- !u!1001 &1430738889
@@ -163142,6 +163145,7 @@ MonoBehaviour:
     \u2014 \uC138\uD3EC \uC0DD\uC874\uACFC \uC2E0\uACBD\uACC4 \uBC18\uC751\n\u300A\uC2E0\uACBD\uACFC
     \uADFC\uC721\uC758 \uC801\uC751 \uD55C\uACC4\u300B \u2014 \uC0DD\uCCB4 \uC870\uC9C1\uC758
     \uBCC0\uD654\uC640 \uAE30\uB2A5 \uC774\uC0C1"
+  logTitle: 
   openSound: item_docu
   fadeSeconds: 0.2
 --- !u!1 &1445827643 stripped
@@ -188338,6 +188342,7 @@ MonoBehaviour:
     \uC870\uC808\uACFC \uC778\uCCB4 \uBC18\uC751\n\u300A\uC7AC\uC0DD \uC774\uD6C4\uC758
     \uC778\uCCB4\u300B \u2014 \uC870\uC9C1 \uD68C\uBCF5\uACFC \uC0DD\uB9AC \uAE30\uB2A5\uC758
     \uBCC0\uD654"
+  logTitle: 
   openSound: item_docu
   fadeSeconds: 0.2
 --- !u!1001 &1678942041
@@ -204174,6 +204179,7 @@ MonoBehaviour:
   caption: 
   text: "\u300A\uAE30\uB2A5\uC801 \uC2E0\uCCB4 \uC7AC\uAD6C\uC131\u300B \u2014 \uC778\uAC04
     \uC0DD\uBA85\uACF5\uD559 \uC5F0\uAD6C\uC758 \uC6D0\uB9AC"
+  logTitle: 
   openSound: item_docu
   fadeSeconds: 0.2
 --- !u!1001 &1848889452
@@ -218438,6 +218444,7 @@ MonoBehaviour:
     \uC704\uD55C \uC26C\uC6B4 \uAC74\uAC15 \uC0C1\uC2DD\u300B\n\u300A\uC218\uBA74\uC744
     \uD68C\uBCF5\uD558\uB294 \uC0DD\uD65C \uC2B5\uAD00\u300B\n\u300A\uBCD1\uC6D0
     \uAC10\uC5FC\uAD00\uB9AC \uC2E4\uBB34\u300B"
+  logTitle: 
   openSound: item_docu
   fadeSeconds: 0.2
 --- !u!1001 &1974215107
@@ -228692,6 +228699,7 @@ MonoBehaviour:
     \uADFC\uC721 \uAE30\uB2A5 \uC7AC\uAD6C\uC131\n\u300A\uC778\uCCB4 \uC99D\uAC15\uC758
     \uC784\uC0C1\uC801 \uC811\uADFC\u300B \u2014 \uC0DD\uCCB4 \uC7AC\uB8CC\uC640
     \uC870\uC9C1 \uBC18\uC751\n"
+  logTitle: 
   openSound: item_docu
   fadeSeconds: 0.2
 --- !u!4 &2062051219 stripped
@@ -357196,6 +357204,10 @@ PrefabInstance:
         \uC2E4\uD5D8\uCCB4 \uC120\uBC1C\uC744 \uB298\uB824\uB77C\n (\uB178\uC219\uC790,\uACE0\uC544
         \uB4F1)"
       objectReference: {fileID: 0}
+    - target: {fileID: 93109786762532264, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+      propertyPath: caption
+      value: 123
+      objectReference: {fileID: 0}
     - target: {fileID: 133101165576513320, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
       propertyPath: text
       value: '
@@ -357850,6 +357862,17 @@ PrefabInstance:
     - {fileID: 7301992528508701017, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
     - {fileID: 9143932556605088671, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
     - {fileID: 3121307890905981682, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+    - {fileID: 4624325154588414213, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+    - {fileID: 1020091992235260590, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+    - {fileID: 197408605359023249, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+    - {fileID: 2783454108759422422, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+    - {fileID: 6258675774431332013, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+    - {fileID: 8056477338543053200, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+    - {fileID: 7291661189206570063, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+    - {fileID: 139635680837185386, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+    - {fileID: 9142704088339429177, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+    - {fileID: 5110926760903116561, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
+    - {fileID: 7163500493825198272, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 9b156e15334f82a469a764ea2042a5a8, type: 3}
@@ -365956,6 +365979,7 @@ MonoBehaviour:
   caption: 
   text: "\uD53C\uB85C \uBB3C\uB4E0 \uC54C\uCF54\uC62C\uC19C\uACFC \uAD6C\uBD80\uB7EC\uC9C4
     \uC8FC\uC0AC\uAE30\uAC00 \uBC84\uB824\uC838\uC788\uB2E4."
+  logTitle: 
   openSound: item_docu
   fadeSeconds: 0.2
 --- !u!1 &4341728249469922494

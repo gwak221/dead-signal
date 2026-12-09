@@ -129,7 +129,7 @@ public class GameMenuManager : MonoBehaviour
                 CloseSettings();
                 break;
             case State.PauseLog:
-                if (!RecoveredItemLog.ClosePopup())
+                if (!RecoveredItemLog.ClosePopup() && !DocumentLogbook.ClosePopup())
                     CloseRecoveredLog();
                 break;
         }
@@ -439,7 +439,7 @@ public class GameMenuManager : MonoBehaviour
         logGroup.blocksRaycasts = false;
         logGroup.interactable = false;
 
-        var title = MakeText(go.transform, "Title", "RECOVERED ITEMS", 44, Bone, Vector2.zero, new Vector2(600f, 64f));
+        var title = MakeText(go.transform, "Title", "ARCHIVE", 44, Bone, Vector2.zero, new Vector2(600f, 64f));
         title.alignment = TextAlignmentOptions.MidlineLeft;
         title.characterSpacing = 6f;
         var tr = title.rectTransform;
@@ -455,19 +455,118 @@ public class GameMenuManager : MonoBehaviour
         rr.pivot = new Vector2(0f, 0.5f);
         rr.anchoredPosition = new Vector2(4f, -112f);
         rr.sizeDelta = new Vector2(220f, 2f);
-        var img = rule.GetComponent<Image>();
-        img.sprite = WhiteSprite();
-        img.color = new Color(Bone.r, Bone.g, Bone.b, 0.45f);
-        img.raycastTarget = false;
+        var rimg = rule.GetComponent<Image>();
+        rimg.sprite = WhiteSprite();
+        rimg.color = new Color(Bone.r, Bone.g, Bone.b, 0.45f);
+        rimg.raycastTarget = false;
 
-        var entries = new GameObject("Entries", typeof(RectTransform));
-        entries.transform.SetParent(go.transform, false);
-        var er = (RectTransform)entries.transform;
-        er.anchorMin = new Vector2(0f, 0f);
-        er.anchorMax = new Vector2(1f, 1f);
-        er.offsetMin = new Vector2(4f, 16f);
-        er.offsetMax = new Vector2(-12f, -128f);
-        RecoveredItemLog.Build(er, parent);
+        // ── 탭 바 ──
+        var itemsEntries  = MakeTabContent(go.transform, "ItemsEntries");
+        var logbookEntries = MakeTabContent(go.transform, "LogbookEntries");
+
+        BuildArchiveTabs(go.transform, itemsEntries, logbookEntries);
+
+        RecoveredItemLog.Build(itemsEntries, parent);
+        DocumentLogbook.Build(logbookEntries, parent);
+    }
+
+    static RectTransform MakeTabContent(Transform parent, string name)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = new Vector2(0f, 0f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.offsetMin = new Vector2(4f, 16f);
+        rt.offsetMax = new Vector2(-12f, -172f);   // 탭 바(44px) 만큼 기존보다 위로
+        return rt;
+    }
+
+    void BuildArchiveTabs(Transform parent, RectTransform itemsContent, RectTransform logbookContent)
+    {
+        const float tabY   = -122f;   // rule 바로 아래
+        const float tabH   = 40f;
+        const float tabW   = 130f;
+
+        // 탭 배경 줄
+        var bar = new GameObject("TabBar", typeof(RectTransform), typeof(Image));
+        bar.transform.SetParent(parent, false);
+        var br = (RectTransform)bar.transform;
+        br.anchorMin = br.anchorMax = new Vector2(0f, 1f);
+        br.pivot = new Vector2(0f, 1f);
+        br.anchoredPosition = new Vector2(4f, tabY);
+        br.sizeDelta = new Vector2(600f, tabH);
+        bar.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
+        bar.GetComponent<Image>().raycastTarget = false;
+
+        // 탭 버튼 2개
+        var tabItems   = MakeArchiveTabButton(br, "ITEMS",   new Vector2(0f,     0f), tabW, tabH);
+        var tabLogbook = MakeArchiveTabButton(br, "LOGBOOK", new Vector2(tabW + 8f, 0f), tabW, tabH);
+
+        // 초기 상태: ITEMS 탭
+        logbookContent.gameObject.SetActive(false);
+        SetTabActive(tabItems,   true);
+        SetTabActive(tabLogbook, false);
+
+        tabItems.onClick.AddListener(() =>
+        {
+            itemsContent.gameObject.SetActive(true);
+            logbookContent.gameObject.SetActive(false);
+            SetTabActive(tabItems,   true);
+            SetTabActive(tabLogbook, false);
+        });
+        tabLogbook.onClick.AddListener(() =>
+        {
+            itemsContent.gameObject.SetActive(false);
+            logbookContent.gameObject.SetActive(true);
+            SetTabActive(tabItems,   false);
+            SetTabActive(tabLogbook, true);
+        });
+    }
+
+    static Button MakeArchiveTabButton(Transform parent, string label, Vector2 pos, float w, float h)
+    {
+        var go = new GameObject("Tab_" + label, typeof(RectTransform), typeof(Image), typeof(Button));
+        go.transform.SetParent(parent, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0f, 0f);
+        rt.pivot = new Vector2(0f, 0f);
+        rt.sizeDelta = new Vector2(w, h);
+        rt.anchoredPosition = pos;
+
+        var img = go.GetComponent<Image>();
+        img.sprite = null;
+        img.color  = new Color(0f, 0f, 0f, 0f);
+        img.raycastTarget = true;
+
+        var txt = new GameObject("Label", typeof(RectTransform), typeof(Text));
+        txt.transform.SetParent(go.transform, false);
+        var tr = (RectTransform)txt.transform;
+        tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one;
+        tr.offsetMin = tr.offsetMax = Vector2.zero;
+        var t = txt.GetComponent<Text>();
+        t.font      = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        t.fontSize  = 20;
+        t.alignment = TextAnchor.MiddleLeft;
+        t.color     = new Color(0.55f, 0.53f, 0.49f, 1f);
+        t.text      = label;
+        t.raycastTarget = false;
+
+        var btn = go.GetComponent<Button>();
+        btn.targetGraphic = img;
+        btn.transition    = Selectable.Transition.None;
+        btn.navigation    = new Navigation { mode = Navigation.Mode.None };
+        return btn;
+    }
+
+    static void SetTabActive(Button tab, bool active)
+    {
+        if (tab == null) return;
+        var txt = tab.GetComponentInChildren<Text>();
+        if (txt != null)
+            txt.color = active
+                ? new Color(0.94f, 0.91f, 0.84f, 1f)
+                : new Color(0.42f, 0.40f, 0.37f, 1f);
     }
 
     void MakeHeading(Transform parent, string text, float y, float spacing)
