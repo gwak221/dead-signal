@@ -54,9 +54,6 @@ public class PlayerInventory : MonoBehaviour
 
     [Header("Held item")]
     [SerializeField] Transform holdPoint;
-    [SerializeField] float throwForce = 4.5f;
-    [SerializeField] float throwUpForce = 1.25f;
-
     [Header("UI (auto-found if empty)")]
     [SerializeField] Transform inventorySlotsRoot;
 
